@@ -10,7 +10,7 @@ import ProductCard from "@/components/ProductCard";
 import VendorReviewSection from "@/components/VendorReviewSection";
 import JsonLd from "@/components/JsonLd";
 import { unstable_cache } from "next/cache";
-import { Star } from "lucide-react";
+import { Music2, MessageCircle, Star } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { mapProductToCard } from "@/lib/catalog";
 import { PUBLIC_CATALOG_REVALIDATE_SECONDS } from "@/lib/public-catalog";
@@ -313,7 +313,10 @@ export default async function VendorStorePage({
               {products.map((product) => (
                 <div key={product.id} className="flex flex-col bg-card">
                   <ProductCard {...mapProductToCard(product)} />
-                  {vendor.whatsapp && <a className="px-3 py-2 text-sm underline" href={`https://wa.me/${vendor.whatsapp}?text=${encodeURIComponent("Hello, is " + product.name + " available? " + canonicalUrl("/products/" + product.slug))}`}>Enquire on WhatsApp</a>}
+                  <div className="flex items-center gap-2 px-3 pb-3">
+                    {vendor.whatsapp && <a aria-label={`Ask ${vendor.shopName} about ${product.name} on WhatsApp`} title="Ask about this product on WhatsApp" className="inline-flex min-h-10 items-center gap-2 rounded border border-border-light px-3 text-sm text-text-secondary hover:border-[#b98745]" href={`https://wa.me/${vendor.whatsapp}?text=${encodeURIComponent("Hello, is " + product.name + " available? " + canonicalUrl("/products/" + product.slug))}`}><MessageCircle size={16} aria-hidden="true"/><span>WhatsApp</span></a>}
+                    {vendor.tiktok && <a aria-label={`Visit ${vendor.shopName} on TikTok`} title="Visit this shop on TikTok" className="inline-flex min-h-10 items-center gap-2 rounded border border-border-light px-3 text-sm text-text-secondary hover:border-[#b98745]" href={`https://www.tiktok.com/@${encodeURIComponent(vendor.tiktok.replace(/^@/, ""))}`} target="_blank" rel="noreferrer"><Music2 size={16} aria-hidden="true"/><span>TikTok</span></a>}
+                  </div>
                 </div>
               ))}
             </div>

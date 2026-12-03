@@ -52,8 +52,12 @@ export default function ShopScreen() {
     {showQr && <View style={{alignItems:"center",gap:8,borderTopWidth:1,borderColor:colors.line,paddingTop:12}}><ShopCode id={vendor.id}/><Text style={{color:colors.inkMuted}}>Scan to visit {vendor.shopName}</Text></View>}
     <View accessibilityRole="tablist" style={{flexDirection:"row",borderBottomWidth:1,borderColor:colors.line}}>{(["Products","About"] as const).map(value=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:tab===value}} onPress={()=>setTab(value)} style={{flex:1,alignItems:"center",padding:12,borderBottomWidth:2,borderColor:tab===value?colors.gold:"transparent"}}><Text style={{color:colors.ink,fontWeight:"700"}}>{value}</Text></Pressable>)}</View>
     {tab==="About" && <Text>{vendor.description || vendor.shopName}</Text>}
-    <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.md}}>
-      {[[vendor.tiktok,"TikTok","https://www.tiktok.com/@"],[vendor.instagram,"Instagram","https://www.instagram.com/"],[vendor.whatsapp,"WhatsApp","https://wa.me/"]].map(([value,label,base]) => value && <Text key={label} accessibilityRole="link" style={{color:colors.goldDark,paddingVertical:10}} onPress={() => void Linking.openURL(base + encodeURIComponent(value)).catch(() => undefined)}>{label}</Text>)}
+    <View style={{flexDirection:"row",flexWrap:"wrap",gap:spacing.sm}}>
+      {[
+        { value: vendor.whatsapp, label: "WhatsApp", icon: "logo-whatsapp" as const, url: (value: string) => `https://wa.me/${value.replace(/[^0-9]/g, "")}` },
+        { value: vendor.tiktok, label: "TikTok", icon: "logo-tiktok" as const, url: (value: string) => `https://www.tiktok.com/@${encodeURIComponent(value.replace(/^@/, ""))}` },
+        { value: vendor.instagram, label: "Instagram", icon: "logo-instagram" as const, url: (value: string) => `https://www.instagram.com/${encodeURIComponent(value.replace(/^@/, ""))}` },
+      ].filter((item) => item.value).map((item) => <Pressable key={item.label} accessibilityRole="link" accessibilityLabel={`Open ${item.label} for ${vendor.shopName}`} onPress={() => void Linking.openURL(item.url(item.value || "")).catch(() => undefined)} style={{minHeight:42,flexDirection:"row",alignItems:"center",gap:7,borderWidth:1,borderColor:colors.line,borderRadius:6,paddingHorizontal:11}}><Ionicons name={item.icon} size={17} color={colors.goldDark}/><Text style={{color:colors.ink,fontWeight:"700"}}>{item.label}</Text></Pressable>)}
     </View>
     {tab==="Products" && (products.length ? <View style={{flexDirection:"row",flexWrap:"wrap",justifyContent:"space-between"}}>{products.map(item => <ProductCard key={item.id} product={item} compact />)}</View> : <Text>No public products yet.</Text>)}
   </Screen>;

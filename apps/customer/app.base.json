@@ -3,7 +3,7 @@
     "name": "FitBazar",
     "slug": "fitbazar-customer",
     "scheme": "fitbazar",
-    "version": "0.1.15",
+    "version": "0.1.16",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
@@ -16,7 +16,7 @@
     },
     "android": {
       "package": "com.fitbazar.customer",
-      "versionCode": 16,
+      "versionCode": 17,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#101827"
@@ -27,6 +27,14 @@
       "expo-secure-store",
       "expo-notifications",
       "expo-image",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow FitBazar to use selected photos for your shop and products.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
       "expo-font",
       [
         "expo-splash-screen",

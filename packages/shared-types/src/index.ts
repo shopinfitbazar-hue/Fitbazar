@@ -47,6 +47,9 @@ export type PublicVendorSummary = {
   slug: string | null;
   logo?: string | null;
   category?: string | null;
+  whatsapp?: string | null;
+  tiktok?: string | null;
+  instagram?: string | null;
   isPartnered?: boolean;
   isTopShop?: boolean;
 };

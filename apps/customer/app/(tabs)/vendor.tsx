@@ -68,7 +68,7 @@ export default function VendorHomeScreen() {
         {data?.lowStock?.length ? data.lowStock.map((product) => {
           const image = product.images[0] ? optimizedImageUrl(product.images[0], 120) : null;
           return <View key={product.id} style={styles.productRow}>
-            {image ? <Image source={{ uri: image }} style={styles.thumb}/> : <View style={styles.thumbPlaceholder}><Ionicons name="shirt-outline" size={18} color={colors.inkMuted}/></View>}
+            {image ? <Image alt={product.name} source={{ uri: image }} style={styles.thumb}/> : <View style={styles.thumbPlaceholder}><Ionicons name="shirt-outline" size={18} color={colors.inkMuted}/></View>}
             <Text numberOfLines={2} style={styles.rowTitle}>{product.name}</Text><Text style={styles.stock}>{product.stock} left</Text>
           </View>;
         }) : <Text style={styles.muted}>No low-stock items right now.</Text>}
@@ -85,7 +85,7 @@ function OrderRow({ order }: { order: VendorOrder }) {
   const firstImage = order.items[0]?.product.images[0];
   const image = firstImage ? optimizedImageUrl(firstImage, 120) : null;
   return <View style={styles.orderRow}>
-    {image ? <Image source={{ uri: image }} style={styles.thumb}/> : <View style={styles.thumbPlaceholder}><Ionicons name="bag-outline" size={18} color={colors.inkMuted}/></View>}
+    {image ? <Image alt={order.orderNumber} source={{ uri: image }} style={styles.thumb}/> : <View style={styles.thumbPlaceholder}><Ionicons name="bag-outline" size={18} color={colors.inkMuted}/></View>}
     <View style={styles.rowBody}><Text style={styles.rowTitle} numberOfLines={1}>{order.orderNumber}</Text><Text style={styles.muted} numberOfLines={1}>{order.customer.name || "Customer"} · {shortDate(order.createdAt)}</Text></View>
     <View style={styles.rowEnd}><Text style={styles.rowPrice}>{money(order.totalAmount)}</Text><Text style={styles.status}>{order.status.replaceAll("_", " ")}</Text></View>
   </View>;

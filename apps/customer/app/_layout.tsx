@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Stack } from "expo-router";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { AppProviders } from "@/providers/AppProviders";
 import { colors } from "@/styles/theme";
@@ -36,7 +37,7 @@ class RootErrorBoundary extends Component<{ children: ReactNode }, BoundaryState
 
 export default function RootLayout() {
   return (
-    <View style={styles.root}>
+    <GestureHandlerRootView style={styles.root}>
       <RootErrorBoundary>
         <AppProviders>
           <StatusBar barStyle="dark-content" backgroundColor={colors.paper} />
@@ -69,7 +70,7 @@ export default function RootLayout() {
           </Stack>
         </AppProviders>
       </RootErrorBoundary>
-    </View>
+    </GestureHandlerRootView>
   );
 }
 

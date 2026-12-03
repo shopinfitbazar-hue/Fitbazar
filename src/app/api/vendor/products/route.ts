@@ -4,7 +4,7 @@ import { renderVendorUpdateEmail } from "@/lib/email-templates";
 import { hasConfiguredMailTransport, sendMail } from "@/lib/mailer";
 import { buildPaginationMeta, getPagination } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
-import { requireVendorRequest, requireVendorSession } from "@/lib/server-auth";
+import { requireVendorRequest } from "@/lib/server-auth";
 import { slugify } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
@@ -78,7 +78,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireVendorSession();
+    const auth = await requireVendorRequest(request);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
     }
@@ -101,22 +101,28 @@ export async function POST(request: Request) {
       status?: string;
     };
 
-    if (!body.name || !body.category || body.price === undefined) {
+    if (typeof body.name !== "string" || !body.name.trim() || typeof body.category !== "string" || !body.category.trim() || body.price === undefined) {
       return NextResponse.json({ error: "Missing required product fields" }, { status: 400 });
+    }
+
+    const price = Number(body.price);
+    const stock = Number(body.stock ?? 0);
+    if (!Number.isFinite(price) || price <= 0 || !Number.isSafeInteger(stock) || stock < 0) {
+      return NextResponse.json({ error: "Enter a valid price and whole-number stock quantity." }, { status: 400 });
     }
 
     if (!body.description?.trim()) {
       return NextResponse.json({ error: "A vendor-written product description is required." }, { status: 400 });
     }
 
-    if (!body.images?.filter(Boolean).length) {
+    if (!Array.isArray(body.images) || !body.images.length || body.images.some((image) => typeof image !== "string" || !image.startsWith("https://"))) {
       return NextResponse.json({ error: "At least one product image is required." }, { status: 400 });
     }
 
-    const compareAtPrice = body.compareAtPrice && body.compareAtPrice > body.price ? body.compareAtPrice : null;
+    const compareAtPriceValue = Number(body.compareAtPrice);
+    const compareAtPrice = Number.isFinite(compareAtPriceValue) && compareAtPriceValue > price ? compareAtPriceValue : null;
     const discountPct = compareAtPrice ? Math.round(((compareAtPrice - body.price) / compareAtPrice) * 100) : 0;
     const slug = await buildUniqueSlug(body.name);
-    const stock = Number(body.stock || 0);
     const product = await prisma.product.create({
       data: {
         vendorId: vendor.id,
@@ -124,14 +130,14 @@ export async function POST(request: Request) {
         slug,
         description: body.description?.trim() || "",
         category: body.category.trim(),
-        price: Number(body.price),
+        price,
         compareAtPrice,
         discountPct,
         stock,
-        sizes: body.sizes?.filter(Boolean) || [],
-        colors: body.colors?.filter(Boolean) || [],
-        tags: body.tags?.filter(Boolean) || [],
-        images: body.images.filter(Boolean),
+        sizes: Array.isArray(body.sizes) ? body.sizes.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [],
+        colors: Array.isArray(body.colors) ? body.colors.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [],
+        tags: Array.isArray(body.tags) ? body.tags.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [],
+        images: body.images.filter((value): value is string => typeof value === "string" && Boolean(value.trim())),
         isFestivalSale: Boolean(body.isFestivalSale),
         isYearRoundSale: Boolean(body.isYearRoundSale),
         isActive: false,

@@ -55,7 +55,7 @@ function ShopPayment({ order }: {order:OrderDto}) {
   const send = useMutation({mutationFn:()=>api.post(path,{reference}),onSuccess:()=>qr.refetch()});
   return <View style={{gap:8}}>
     <Pressable accessibilityRole="button" onPress={()=>setOpen(!open)} style={styles.actionButton}><Ionicons name="qr-code-outline" size={18}/><Text style={styles.actionText}>Shop payment QR</Text></Pressable>
-    {open && <>{qr.isFetching && <ActivityIndicator/>}{qr.data?.image && <><Image accessibilityLabel="Payment QR for this shop and order" source={{uri:qr.data.image}} resizeMode="contain" style={{width:"100%",height:220}}/><Text>Check the shop name and amount in your bank app.</Text></>}
+    {open && <>{qr.isFetching && <ActivityIndicator/>}{qr.data?.image && <><Image alt="Payment QR for this shop and order" accessibilityLabel="Payment QR for this shop and order" source={{uri:qr.data.image}} resizeMode="contain" style={{width:"100%",height:220}}/><Text>Check the shop name and amount in your bank app.</Text></>}
     {qr.data?.reference ? <Text>Submitted reference: {qr.data.reference}</Text> : qr.data?.image ? <><TextInput accessibilityLabel="Bank transaction reference" placeholder="Bank transaction reference" maxLength={64} value={reference} onChangeText={setReference} style={styles.actionButton}/><PrimaryButton disabled={send.isPending || send.isSuccess || reference.trim().length<4} onPress={()=>send.mutate()}>Attach reference</PrimaryButton></> : null}
     {(qr.error || send.error) && <Text accessibilityRole="alert">{(qr.error || send.error)?.message}</Text>}</>}
   </View>;

@@ -1,5 +1,5 @@
 import type { PropsWithChildren } from "react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, InteractionManager, Pressable, StyleSheet, Text, View } from "react-native";
 import { focusManager, QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -126,6 +126,7 @@ export function AppProviders({ children }: PropsWithChildren) {
   return (
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
+        <SessionQueryCacheBridge identity={userId && userRole ? `${userId}:${userRole}` : null} />
         <FeedbackProvider>
           <PushNotificationBridge userId={userId} userRole={userRole} />
           {children}
@@ -133,6 +134,20 @@ export function AppProviders({ children }: PropsWithChildren) {
       </QueryClientProvider>
     </SafeAreaProvider>
   );
+}
+
+function SessionQueryCacheBridge({ identity }: { identity: string | null }) {
+  const queryClient = useQueryClient();
+  const previousIdentity = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (previousIdentity.current !== undefined && previousIdentity.current !== identity) {
+      queryClient.clear();
+    }
+    previousIdentity.current = identity;
+  }, [identity, queryClient]);
+
+  return null;
 }
 
 function PushNotificationBridge({ userId, userRole }: { userId?: string; userRole?: string }) {

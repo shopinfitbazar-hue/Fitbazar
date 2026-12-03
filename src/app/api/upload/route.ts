@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { v2 as cloudinary } from "cloudinary";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
+import { requireVendorRequest } from "@/lib/server-auth";
 
 cloudinary.config({
   cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
@@ -34,15 +35,21 @@ function hasCloudinaryConfig() {
   );
 }
 
-export async function POST() {
+export async function POST(request: Request) {
   try {
     const session = await getServerSession(authOptions);
+    const bearerAuth = !session?.user && request.headers.has("authorization")
+      ? await requireVendorRequest(request, { allowPending: true })
+      : null;
 
-    if (!session?.user) {
+    if (!session?.user && (!bearerAuth || "error" in bearerAuth)) {
+      if (bearerAuth && "error" in bearerAuth) {
+        return NextResponse.json({ error: bearerAuth.error }, { status: bearerAuth.error === "Unauthorized" ? 401 : 403 });
+      }
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    if (session.user.role !== "VENDOR" && session.user.role !== "ADMIN") {
+    if (session?.user && session.user.role !== "VENDOR" && session.user.role !== "ADMIN") {
       return NextResponse.json({ error: "Only vendors can upload product images" }, { status: 403 });
     }
 

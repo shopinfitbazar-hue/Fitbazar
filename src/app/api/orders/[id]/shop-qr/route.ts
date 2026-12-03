@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { allowsShopQr, bankReference } from "@/lib/shop-payment";
 import { prisma } from "@/lib/prisma";
-import { requireVendorSession, requireCustomerSession } from "@/lib/server-auth";
+import { requireVendorRequest, requireCustomerSession } from "@/lib/server-auth";
 import { requireMobileCustomer } from "@/lib/mobile-api-auth";
 import { MobileAuthError } from "@/lib/mobile-auth";
 
@@ -14,8 +14,8 @@ async function handle(req: Request, ctx: Context) {
   const { id } = await ctx.params;
   let owner: {vendorId:string} | {customerId:string};
   if (vendorView) {
-    const auth = await requireVendorSession();
-    if ("error" in auth) return reply({error:auth.error},403);
+    const auth = await requireVendorRequest(req);
+    if ("error" in auth) return reply({error:auth.error},auth.error === "Unauthorized" ? 401 : 403);
     owner = {vendorId:auth.vendor.id};
   } else if (req.headers.has("authorization")) {
     const auth = await requireMobileCustomer(req);

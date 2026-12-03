@@ -46,6 +46,8 @@ function isRejectedSession(error: unknown) {
   return status === 401 || status === 403;
 }
 
+const googleCodeExchanges = new Map<string, Promise<void>>();
+
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
   accessToken: null,
@@ -166,20 +168,32 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async loginWithGoogleCode(code) {
-    set({ isLoading: true, error: null });
+    const inFlight = googleCodeExchanges.get(code);
+    if (inFlight) return inFlight;
+    if (get().user) return;
+
+    const exchange = (async () => {
+      set({ isLoading: true, error: null });
+      try {
+        const response = await api.mobileGoogleExchange({ code, deviceId: await getDeviceId() });
+        await storeSession(response);
+        set({
+          user: response.user,
+          accessToken: response.accessToken,
+          refreshToken: response.refreshToken,
+          isHydrated: true,
+          isLoading: false,
+        });
+      } catch (error) {
+        set({ error: errorMessage(error), isLoading: false });
+        throw error;
+      }
+    })();
+    googleCodeExchanges.set(code, exchange);
     try {
-      const response = await api.mobileGoogleExchange({ code, deviceId: await getDeviceId() });
-      await storeSession(response);
-      set({
-        user: response.user,
-        accessToken: response.accessToken,
-        refreshToken: response.refreshToken,
-        isHydrated: true,
-        isLoading: false,
-      });
-    } catch (error) {
-      set({ error: errorMessage(error), isLoading: false });
-      throw error;
+      await exchange;
+    } finally {
+      if (googleCodeExchanges.get(code) === exchange) googleCodeExchanges.delete(code);
     }
   },
 

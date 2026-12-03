@@ -3,6 +3,7 @@ import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFeedback } from "@/components/FeedbackToast";
+import { verifyPendingGoogleOAuthState } from "@/services/google-oauth";
 import { useAuthStore } from "@/state/auth";
 import { colors, spacing } from "@/styles/theme";
 
@@ -11,7 +12,7 @@ function firstParam(value: string | string[] | undefined) {
 }
 
 export default function GoogleAuthCallbackScreen() {
-  const params = useLocalSearchParams<{ code?: string; error?: string }>();
+  const params = useLocalSearchParams<{ code?: string; state?: string; error?: string }>();
   const handled = useRef(false);
   const queryClient = useQueryClient();
   const loginWithGoogleCode = useAuthStore((state) => state.loginWithGoogleCode);
@@ -22,14 +23,16 @@ export default function GoogleAuthCallbackScreen() {
     handled.current = true;
 
     const code = firstParam(params.code);
+    const state = firstParam(params.state);
     const error = firstParam(params.error);
 
     async function complete() {
       try {
         if (error) throw new Error(error);
         if (!code) throw new Error("Google did not return a login code.");
+        if (!(await verifyPendingGoogleOAuthState(state))) throw new Error("Google sign-in could not be verified. Please try again.");
 
-        await loginWithGoogleCode(code);
+        if (!useAuthStore.getState().user) await loginWithGoogleCode(code);
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: ["mobile-cart"] }),
           queryClient.invalidateQueries({ queryKey: ["mobile-wishlist"] }),
@@ -38,13 +41,18 @@ export default function GoogleAuthCallbackScreen() {
         const user = useAuthStore.getState().user;
         router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
       } catch (caught) {
+        if (useAuthStore.getState().user) {
+          const user = useAuthStore.getState().user;
+          router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
+          return;
+        }
         showFeedback(caught instanceof Error ? caught.message : "Google sign-in failed. Please try again.", "error");
         router.replace("/login");
       }
     }
 
     void complete();
-  }, [loginWithGoogleCode, params.code, params.error, queryClient, showFeedback]);
+  }, [loginWithGoogleCode, params.code, params.error, params.state, queryClient, showFeedback]);
 
   return (
     <View style={styles.screen}>

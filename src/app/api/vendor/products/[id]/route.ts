@@ -4,7 +4,7 @@ import { renderVendorUpdateEmail } from "@/lib/email-templates";
 import { hasConfiguredMailTransport, sendMail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { removeOrDiscontinueProduct } from "@/lib/product-deletion";
-import { requireVendorSession } from "@/lib/server-auth";
+import { requireVendorRequest } from "@/lib/server-auth";
 import { slugify } from "@/lib/slug";
 import { revalidateStorefrontCache } from "@/lib/storefront-cache";
 
@@ -32,7 +32,7 @@ async function buildUniqueSlug(name: string, excludeId: string) {
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireVendorSession();
+    const auth = await requireVendorRequest(request);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
     }
@@ -65,15 +65,26 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
 
-    if (body.description !== undefined && !body.description.trim()) {
+    if (body.name !== undefined && (typeof body.name !== "string" || !body.name.trim())) {
+      return NextResponse.json({ error: "Product name is required." }, { status: 400 });
+    }
+
+    if (body.description !== undefined && (typeof body.description !== "string" || !body.description.trim())) {
       return NextResponse.json({ error: "A vendor-written product description is required." }, { status: 400 });
     }
 
-    if (body.images !== undefined && !body.images.filter(Boolean).length) {
+    if (body.images !== undefined && (!Array.isArray(body.images) || !body.images.length || body.images.some((image) => typeof image !== "string" || !image.startsWith("https://")))) {
       return NextResponse.json({ error: "At least one product image is required." }, { status: 400 });
     }
 
     const price = body.price !== undefined ? Number(body.price) : undefined;
+    if (price !== undefined && (!Number.isFinite(price) || price <= 0)) {
+      return NextResponse.json({ error: "Enter a valid price above zero." }, { status: 400 });
+    }
+    const nextStock = body.stock !== undefined ? Number(body.stock) : undefined;
+    if (nextStock !== undefined && (!Number.isSafeInteger(nextStock) || nextStock < 0)) {
+      return NextResponse.json({ error: "Stock must be a whole number of zero or more." }, { status: 400 });
+    }
     const compareAtPrice =
       body.compareAtPrice !== undefined
         ? body.compareAtPrice && price !== undefined && body.compareAtPrice > price
@@ -85,8 +96,6 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100)
         : undefined;
 
-    const nextStock = body.stock !== undefined ? Number(body.stock) : undefined;
-
     const product = await prisma.product.update({
       where: { id },
       data: {
@@ -97,10 +106,10 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ...(compareAtPrice !== undefined ? { compareAtPrice } : {}),
         ...(discountPct !== undefined ? { discountPct } : {}),
         ...(body.stock !== undefined ? { stock: nextStock } : {}),
-        ...(body.sizes !== undefined ? { sizes: body.sizes.filter(Boolean) } : {}),
-        ...(body.colors !== undefined ? { colors: body.colors.filter(Boolean) } : {}),
-        ...(body.tags !== undefined ? { tags: body.tags.filter(Boolean) } : {}),
-        ...(body.images !== undefined ? { images: body.images.filter(Boolean) } : {}),
+        ...(body.sizes !== undefined ? { sizes: Array.isArray(body.sizes) ? body.sizes.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [] } : {}),
+        ...(body.colors !== undefined ? { colors: Array.isArray(body.colors) ? body.colors.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [] } : {}),
+        ...(body.tags !== undefined ? { tags: Array.isArray(body.tags) ? body.tags.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [] } : {}),
+        ...(body.images !== undefined ? { images: body.images.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) } : {}),
         ...(body.isFestivalSale !== undefined ? { isFestivalSale: body.isFestivalSale } : {}),
         ...(body.isYearRoundSale !== undefined ? { isYearRoundSale: body.isYearRoundSale } : {}),
         status: "DRAFT",
@@ -153,7 +162,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireVendorSession();
+    const auth = await requireVendorRequest(_);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
     }

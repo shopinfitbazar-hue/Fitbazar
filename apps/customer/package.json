@@ -22,8 +22,10 @@
     "expo": "~56.0.12",
     "expo-auth-session": "~56.0.14",
     "expo-constants": "^56.0.18",
+    "expo-crypto": "~56.0.5",
     "expo-font": "~56.0.7",
     "expo-image": "~56.0.11",
+    "expo-image-picker": "~56.0.25",
     "expo-linking": "~56.0.14",
     "expo-local-authentication": "~56.0.4",
     "expo-notifications": "~56.0.18",
@@ -39,9 +41,9 @@
     "react-native-safe-area-context": "~5.7.0",
     "react-native-screens": "^4.25.2",
     "react-native-svg": "15.15.4",
-    "toqr": "^0.1.1",
     "react-native-web": "^0.21.2",
     "react-native-worklets": "0.8.3",
+    "toqr": "^0.1.1",
     "zustand": "^5.0.14"
   }
 }

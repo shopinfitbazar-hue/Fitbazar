@@ -1,14 +1,14 @@
 import { NextResponse } from "next/server";
 import { expireExpiredPartnerships } from "@/lib/partner-program";
 import { prisma } from "@/lib/prisma";
-import { requireVendorSession } from "@/lib/server-auth";
+import { requireVendorRequest } from "@/lib/server-auth";
 import { revalidateStorefrontCache } from "@/lib/storefront-cache";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
-    const auth = await requireVendorSession({ allowPending: true });
+    const auth = await requireVendorRequest(request, { allowPending: true });
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
     }
@@ -63,7 +63,7 @@ export async function GET() {
 
 export async function PUT(request: Request) {
   try {
-    const auth = await requireVendorSession({ allowPending: true });
+    const auth = await requireVendorRequest(request, { allowPending: true });
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
     }

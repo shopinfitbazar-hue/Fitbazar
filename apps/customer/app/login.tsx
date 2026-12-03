@@ -6,6 +6,7 @@ import * as WebBrowser from "expo-web-browser";
 import Constants from "expo-constants";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { API_BASE_URL } from "@/api/client";
+import { clearPendingGoogleOAuthState, createGoogleOAuthState, savePendingGoogleOAuthState, verifyPendingGoogleOAuthState } from "@/services/google-oauth";
 import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
@@ -18,10 +19,6 @@ const extra = Constants.expoConfig?.extra as { googleWebClientId?: string } | un
 const googleWebClientId = extra?.googleWebClientId?.trim() || "";
 const googleMobileCallbackUrl = `${API_BASE_URL}/api/mobile/v1/auth/google/oauth-callback`;
 const googleReturnUrl = "fitbazar://auth/google";
-
-function createGoogleState() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
-}
 
 function buildGoogleAuthUrl(state: string) {
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
@@ -45,22 +42,31 @@ function GoogleSignInButton() {
         throw new Error("Google sign-in is being configured. Please use email login for now.");
       }
 
-      const state = createGoogleState();
+      const state = createGoogleOAuthState();
+      await savePendingGoogleOAuthState(state);
       const result = await WebBrowser.openAuthSessionAsync(buildGoogleAuthUrl(state), googleReturnUrl);
-      if (result.type !== "success") return;
+      if (result.type !== "success") {
+        await clearPendingGoogleOAuthState(state);
+        return;
+      }
 
       const callback = new URL(result.url);
       const error = callback.searchParams.get("error");
       const code = callback.searchParams.get("code");
       const returnedState = callback.searchParams.get("state");
       if (error) throw new Error(error);
-      if (returnedState !== state) throw new Error("Google sign-in could not be verified. Please try again.");
+      if (returnedState !== state || !(await verifyPendingGoogleOAuthState(returnedState || undefined))) throw new Error("Google sign-in could not be verified. Please try again.");
       if (!code) throw new Error("Google did not return an authorization code.");
 
       await loginWithGoogleCode(code);
       const user = useAuthStore.getState().user;
       router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
     } catch (error) {
+      const user = useAuthStore.getState().user;
+      if (user) {
+        router.replace(user.role === "VENDOR" ? "/(tabs)/vendor" : "/");
+        return;
+      }
       showFeedback(error instanceof Error ? error.message : "Google sign-in failed. Please try again.", "error");
     }
   }

@@ -1,6 +1,7 @@
 import type { ComponentProps } from "react";
 import type { ColorValue } from "react-native";
-import { Tabs, router } from "expo-router";
+import { useEffect } from "react";
+import { Tabs, router, useSegments } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
@@ -23,6 +24,8 @@ function tabIcon(name: IconName) {
 export default function TabsLayout() {
   const user = useAuthStore((state) => state.user);
   const isVendor = user?.role === "VENDOR";
+  const segments = useSegments() as string[];
+  const activeTab = segments[segments.length - 1];
   const cart = useQuery({
     queryKey: ["mobile-cart"],
     queryFn: () => api.mobileCart(),
@@ -30,6 +33,14 @@ export default function TabsLayout() {
     staleTime: 0,
   });
   const count = cartItemCount(cart.data);
+
+  useEffect(() => {
+    if (isVendor && ["index", "search", "wishlist", "cart"].includes(activeTab || "")) {
+      router.replace("/(tabs)/vendor");
+    } else if (!isVendor && activeTab?.startsWith("vendor")) {
+      router.replace("/(tabs)");
+    }
+  }, [activeTab, isVendor]);
 
   return (
     <Tabs
@@ -53,6 +64,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="vendor" options={{ title: "Overview", href: isVendor ? undefined : null, tabBarIcon: tabIcon("storefront-outline") }} />
       <Tabs.Screen name="vendor-orders" options={{ title: "Orders", href: isVendor ? undefined : null, tabBarIcon: tabIcon("receipt-outline") }} />
       <Tabs.Screen name="vendor-products" options={{ title: "Products", href: isVendor ? undefined : null, tabBarIcon: tabIcon("pricetag-outline") }} />
+      <Tabs.Screen name="vendor-settings" options={{ title: "Shop", href: isVendor ? undefined : null, tabBarIcon: tabIcon("storefront-outline") }} />
       <Tabs.Screen name="index" options={{ title: "Home", href: isVendor ? null : undefined, tabBarIcon: tabIcon("home-outline") }} />
       <Tabs.Screen
         name="search"
