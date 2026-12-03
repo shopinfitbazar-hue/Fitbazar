@@ -22,7 +22,7 @@ import {
 } from "lucide-react";
 import ProductCard, { type ProductCardProps } from "@/components/ProductCard";
 import VendorCard from "@/components/VendorCard";
-import LaunchingSoonPromo from "@/components/LaunchingSoonPromo";
+import type { CreatorGallery } from "@fitbazar/shared-types";
 import SectionHeading from "@/components/ui/SectionHeading";
 import SmartImage from "@/components/ui/SmartImage";
 import {
@@ -53,6 +53,7 @@ interface HomePageClientProps {
   festivalProducts: ProductCardProps[];
   yearRoundProducts: ProductCardProps[];
   specialDiscounts: ProductCardProps[];
+  creators: CreatorGallery[];
   newShops: HomePageClientProps["vendors"];
   vendors: Array<{
     id: string;
@@ -135,6 +136,7 @@ export default function HomePageClient({
   yearRoundProducts,
   specialDiscounts,
   vendors,
+  creators,
   newShops,
   festival,
   hero,
@@ -233,10 +235,6 @@ export default function HomePageClient({
               />
             ) : null}
 
-            <div className="absolute left-4 top-4 z-[2] inline-flex min-h-8 items-center gap-2 rounded-full bg-[#101827]/[0.88] px-3 text-[10px] font-bold uppercase text-white shadow-[var(--shadow-sm)] backdrop-blur-sm sm:left-6 sm:top-6 sm:text-[11px]">
-              <Sparkles className="h-3.5 w-3.5 text-[#d7ad72]" />
-              {hero.eyebrow}
-            </div>
 
             {banners.length > 1 ? (
               <div className="absolute bottom-4 right-4 z-[2] flex gap-2 sm:bottom-6 sm:right-6">
@@ -276,7 +274,7 @@ export default function HomePageClient({
 
           <div className="relative z-[3] bg-[#101827] px-5 py-5 sm:px-6 sm:py-6 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:px-8">
             <div className="max-w-[44rem]">
-              <h1 className="text-[1.6rem] font-black leading-[1.18] text-white sm:text-[2rem] lg:text-[2.45rem]">{hero.title}</h1>
+              <h1 className="text-[1.6rem] font-black leading-[1.18] text-white sm:text-[2rem] lg:text-[2.45rem]">{activeBannerItem?.title || hero.title}</h1>
               <p className="mt-2 max-w-[38rem] text-[0.86rem] leading-5 text-white/[0.72] sm:text-[0.95rem] sm:leading-6">
                 {hero.subtitle}
               </p>
@@ -299,6 +297,15 @@ export default function HomePageClient({
         </div>
       </section>
 
+      {creators.length > 0 && <section id="creators" className="section scroll-mt-24">
+        <h2>Creator galleries</h2>
+        <div className="flex gap-4 overflow-x-auto py-3">{creators.map(shop => <article key={shop.id} className="w-64 shrink-0">
+          <div className="grid grid-cols-2 gap-1">{shop.products.slice(0,2).map(product => <Link key={product.slug} href={`/products/${product.slug}`} aria-label={product.name}>
+            <img src={product.images[0]} alt={product.name} loading="lazy" className="aspect-[3/4] w-full rounded object-cover" />
+          </Link>)}</div>
+          <Link href={`/shop/${shop.slug}`} className="mt-2 block font-semibold">{shop.shopName} <span className="text-sm text-text-muted">@{shop.tiktok}</span></Link>
+        </article>)}</div>
+      </section>}
       <section className="section">
         <div className="section-shell">
           <SectionHeading
@@ -462,9 +469,7 @@ export default function HomePageClient({
         </div>
       </section>
 
-      <section className="section">
-        <LaunchingSoonPromo />
-      </section>
+
 
       <section className="section">
         <div className="section-shell">

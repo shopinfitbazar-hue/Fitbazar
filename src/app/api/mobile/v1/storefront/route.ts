@@ -1,3 +1,4 @@
+import { getCreatorGalleries } from "@/lib/creator-galleries";
 import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -66,7 +67,8 @@ const getMobileStorefront = unstable_cache(
 
 export async function GET() {
   try {
-    return NextResponse.json(await getMobileStorefront(), {
+    const [storefront, creators] = await Promise.all([getMobileStorefront(), getCreatorGalleries()]);
+    return NextResponse.json({ ...storefront, creators }, {
       headers: { "Cache-Control": "private, no-store, max-age=0" },
     });
   } catch (error) {

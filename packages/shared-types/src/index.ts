@@ -369,7 +369,13 @@ export type StorefrontBannerDto = {
   linkUrl?: string | null;
 };
 
+export type CreatorGallery = {
+  id: string; slug: string; shopName: string; tiktok: string | null;
+  products: Array<{ slug: string; name: string; images: string[]; price: number }>;
+};
+
 export type MobileStorefrontDto = {
+  creators?: CreatorGallery[];
   catalogVersion: string;
   banners: StorefrontBannerDto[];
   settings: {

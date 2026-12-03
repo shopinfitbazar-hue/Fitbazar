@@ -1,3 +1,4 @@
+import { getCreatorGalleries } from "@/lib/creator-galleries";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import HomePageClient from "@/components/HomePageClient";
@@ -269,6 +270,7 @@ export default async function HomePage() {
         yearRoundProducts={yearRoundProducts.map(mapProductToCard)}
         specialDiscounts={specialDiscounts.map(mapProductToCard)}
         vendors={vendors.map(mapVendorToCard)}
+        creators={await getCreatorGalleries()}
         newShops={newShops.map(mapVendorToCard)}
         hero={{
           eyebrow: siteSettings?.heroEyebrow || defaultSiteSettings.heroEyebrow,

@@ -15,7 +15,6 @@ const groups = [
       { label: "ethnic", href: "/collections/ethnic" },
       { label: "streetwear", href: "/collections/streetwear-nepal" },
       { label: "hoodies", href: "/collections/hoodies-nepal" },
-      { label: "launching_soon", href: "/launching-soon" },
     ],
   },
   {

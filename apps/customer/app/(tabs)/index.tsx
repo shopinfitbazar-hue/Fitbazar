@@ -115,11 +115,22 @@ export default function HomeScreen() {
       router.push(heroProduct ? `/product/${heroProduct.slug}` : "/search");
       return;
     }
-    if (/^https?:\/\//i.test(href)) {
-      void Linking.openURL(href);
+    let path: string;
+    try {
+      const url = new URL(href, "https://www.fit-bazar.com");
+      if (!["https:", "http:"].includes(url.protocol)) return;
+      if (!["www.fit-bazar.com", "fit-bazar.com"].includes(url.hostname)) {
+        void Linking.openURL(url.href).catch(() => undefined);
+        return;
+      }
+      path = url.pathname;
+    } catch { return; }
+    const shop = path.match(/^\/shop\/([^/]+)\/?$/);
+    if (shop) {
+      router.push({ pathname: "/shop", params: { slug: shop[1] } });
       return;
     }
-    const productMatch = href.match(/^\/products\/([^/?#]+)/);
+    const productMatch = path.match(/^\/products\/([^/?#]+)/);
     if (productMatch?.[1]) {
       router.push(`/product/${productMatch[1]}`);
       return;
@@ -170,8 +181,6 @@ export default function HomeScreen() {
           ) : (
             <View style={styles.heroFallback}><Ionicons name="bag-handle-outline" size={48} color={colors.goldDark} /></View>
           )}
-          <View style={styles.heroImageFade} />
-          <View style={styles.heroBadge}><Ionicons name="sparkles-outline" size={13} color={colors.gold} /><Text style={styles.heroBadgeText}>Nepal Premium Drop</Text></View>
           {banners.length > 1 ? <View style={styles.bannerDots}>{banners.map((item, index) => <Pressable accessibilityLabel={`Show banner ${index + 1}`} key={item.id} onPress={() => setActiveBanner(index)} style={[styles.bannerDot, index === activeBanner && styles.bannerDotActive]} />)}</View> : null}
         </View>
         <View style={styles.heroCopy}>
@@ -184,6 +193,21 @@ export default function HomeScreen() {
         </View>
       </Pressable>
 
+      {Boolean(storefront.data?.creators?.length) && <>
+        <SectionHeader title="Creator galleries" />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.brandList}>
+          {storefront.data?.creators?.map(shop => <View key={shop.id} style={{ width: 224 }}>
+            <View style={{ flexDirection: "row", gap: 4 }}>
+              {shop.products.slice(0,2).map(product => <Pressable accessibilityRole="button" accessibilityLabel={product.name} key={product.slug} onPress={() => router.push(`/product/${product.slug}`)} style={{width:110}}>
+                <Image alt={product.name} source={optimizedImageUrl(product.images[0] || "", 360)} contentFit="cover" cachePolicy="memory-disk" style={{width:110,height:144,borderRadius:4}} />
+              </Pressable>)}
+            </View>
+            <Pressable accessibilityRole="button" onPress={() => router.push({ pathname:"/shop", params:{slug:shop.slug} })} style={{paddingVertical:8}}>
+              <Text style={styles.brandName}>{shop.shopName}</Text><Text>@{shop.tiktok}</Text>
+            </Pressable>
+          </View>)}
+        </ScrollView>
+      </>}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
         {categoryItems.map((category) => {
           const normalized = normalizeCategory(category.name);
@@ -226,7 +250,7 @@ export default function HomeScreen() {
       <SectionHeader title="Popular Products" onViewAll={() => router.push("/search")} />
       {popularProducts.length ? <ProductGrid products={popularProducts} /> : <Text style={styles.muted}>{popular.isLoading ? "Loading products..." : "Products are being curated."}</Text>}
 
-      {brands.data?.vendors.length ? <><SectionHeader title="Top Brands" /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.brandList}>{brands.data.vendors.map((vendor) => <View key={vendor.id} style={styles.brandCard}>{vendor.logo ? <Image alt={`${vendor.shopName} logo`} cachePolicy="memory-disk" contentFit="contain" source={optimizedImageUrl(vendor.logo, 180)} style={styles.brandLogo} /> : <Text style={styles.brandInitial}>{vendor.shopName.slice(0, 1)}</Text>}<Text numberOfLines={1} style={styles.brandName}>{vendor.shopName}</Text></View>)}</ScrollView></> : null}
+      {brands.data?.vendors.length ? <><SectionHeader title="Top Brands" /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.brandList}>{brands.data.vendors.map((vendor) => <Pressable accessibilityRole="button" key={vendor.id} disabled={!vendor.slug} onPress={() => vendor.slug && router.push({ pathname:"/shop", params:{slug:vendor.slug} })} style={styles.brandCard}>{vendor.logo ? <Image alt={`${vendor.shopName} logo`} cachePolicy="memory-disk" contentFit="contain" source={optimizedImageUrl(vendor.logo, 180)} style={styles.brandLogo} /> : <Text style={styles.brandInitial}>{vendor.shopName.slice(0, 1)}</Text>}<Text numberOfLines={1} style={styles.brandName}>{vendor.shopName}</Text></Pressable>)}</ScrollView></> : null}
 
       {recentlyViewed.length ? <><SectionHeader title="Recently Viewed" onViewAll={() => router.push("/recently-viewed")} /><ProductGrid products={recentlyViewed} /></> : null}
       {recommended.data?.products.length ? <><SectionHeader title="Recommended for You" /><ProductGrid products={recommended.data.products} /></> : null}

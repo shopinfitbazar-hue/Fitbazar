@@ -40,14 +40,6 @@ import NotificationBell from "@/components/NotificationBell";
 const desktopLinks: FashionCategoryLink[] = [
   ...desktopFashionNavLinks,
   {
-    label: "Launching Soon",
-    shortLabel: "Launch",
-    href: "/launching-soon",
-    slug: "launching-soon",
-    iconKey: "sale" as const,
-    description: "India to Nepal delivery updates",
-  },
-  {
     label: "Blog",
     shortLabel: "Blog",
     href: "/blog",
@@ -320,9 +312,6 @@ export default function Header() {
             <div className="flex min-w-0 items-center gap-5 text-white/86">
               <span className="hidden 2xl:inline">Free Shipping on Orders Over NPR 2,000</span>
               <span className="hidden 2xl:inline">7 Days Easy Returns</span>
-              <Link href="/launching-soon" className="whitespace-nowrap rounded-[4px] bg-[#b98745] px-2.5 py-1 text-white hover:bg-[#d7a864] hover:text-white">
-                Launching Soon
-              </Link>
               <Link href="/account/orders" className="whitespace-nowrap text-white/86 hover:text-white">
                 Track Order
               </Link>
@@ -632,14 +621,6 @@ export default function Header() {
 
           {canShop ? (
             <>
-              <Link
-                href="/launching-soon"
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center justify-between px-4 py-4 text-[14px] font-medium text-text-primary"
-              >
-                <span>Launching Soon</span>
-                <ChevronRight className="h-4 w-4 text-text-muted" />
-              </Link>
               <Link
                 href="/blog"
                 onClick={() => setMobileOpen(false)}
