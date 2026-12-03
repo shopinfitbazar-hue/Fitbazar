@@ -4,6 +4,7 @@ import Link from "next/link";
 import SmartImage from "@/components/ui/SmartImage";
 import Header from "@/components/Header";
 import ShopContacts from "@/components/ShopContacts";
+import ShopCommunity from "@/components/ShopCommunity";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
 import VendorReviewSection from "@/components/VendorReviewSection";
@@ -275,6 +276,7 @@ export default async function VendorStorePage({
             </div>
             <div className="flex flex-wrap gap-2">
               <ShopContacts id={vendor.id} whatsapp={vendor.whatsapp} tiktok={vendor.tiktok} instagram={vendor.instagram} />
+              <ShopCommunity id={vendor.id} slug={vendor.slug} name={vendor.shopName} />
               <Link href="#products" className="btn-ghost">{t("browse_products", lang)}</Link>
             </div>
           </div>

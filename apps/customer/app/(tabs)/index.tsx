@@ -178,6 +178,23 @@ export default function HomeScreen() {
         <Text style={styles.searchText}>Search shops and styles</Text>
       </Pressable>
 
+      {Boolean(heroImageUrl) && <Pressable accessibilityRole="button" onPress={openHero} style={styles.hero}>
+        <View style={styles.heroMedia}>
+          {banner?.imageUrl || heroProduct?.images?.[0] ? (
+            <Image alt={banner?.title || settings?.heroTitle || "FitBazar featured collection"} cachePolicy="memory-disk" contentFit="cover" contentPosition="center" placeholder={{ blurhash: IMAGE_PLACEHOLDER }} source={optimizedImageUrl(heroImageUrl, 1200, 84)} style={styles.heroImage} transition={120} />
+          ) : (
+            <View style={styles.heroFallback}><Ionicons name="bag-handle-outline" size={48} color={colors.goldDark} /></View>
+          )}
+          {banners.length > 1 ? <View style={styles.bannerDots}>{banners.map((item, index) => <Pressable accessibilityLabel={`Show banner ${index + 1}`} key={item.id} onPress={() => setActiveBanner(index)} style={[styles.bannerDot, index === activeBanner && styles.bannerDotActive]} />)}</View> : null}
+        </View>
+        <View style={styles.heroCopy}>
+          <View style={styles.heroCopyText}>
+            <Text numberOfLines={2} style={styles.heroTitle}>{banner?.title || settings?.heroTitle || "Discover Style That Defines You"}</Text>
+          </View>
+          <View style={styles.heroButton}><Text style={styles.heroButtonText}>{settings?.heroPrimaryLabel || "Shop Now"}</Text><Ionicons name="arrow-forward" size={14} color={colors.ink} /></View>
+        </View>
+      </Pressable>}
+
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
         {categoryItems.map((category) => {
           const normalized = normalizeCategory(category.name);
@@ -201,23 +218,6 @@ export default function HomeScreen() {
           </Pressable>)}
         </ScrollView>
       </View>}
-      {(!windows.length || banner) && <Pressable accessibilityRole="button" onPress={openHero} style={styles.hero}>
-        <View style={styles.heroMedia}>
-          {banner?.imageUrl || heroProduct?.images?.[0] ? (
-            <Image alt={banner?.title || settings?.heroTitle || "FitBazar featured collection"} cachePolicy="memory-disk" contentFit="cover" contentPosition="center" placeholder={{ blurhash: IMAGE_PLACEHOLDER }} source={optimizedImageUrl(heroImageUrl, 1200, 84)} style={styles.heroImage} transition={120} />
-          ) : (
-            <View style={styles.heroFallback}><Ionicons name="bag-handle-outline" size={48} color={colors.goldDark} /></View>
-          )}
-          {banners.length > 1 ? <View style={styles.bannerDots}>{banners.map((item, index) => <Pressable accessibilityLabel={`Show banner ${index + 1}`} key={item.id} onPress={() => setActiveBanner(index)} style={[styles.bannerDot, index === activeBanner && styles.bannerDotActive]} />)}</View> : null}
-        </View>
-        <View style={styles.heroCopy}>
-          <View style={styles.heroCopyText}>
-            <Text numberOfLines={2} style={styles.heroTitle}>{banner?.title || settings?.heroTitle || "Discover Style That Defines You"}</Text>
-          </View>
-          <View style={styles.heroButton}><Text style={styles.heroButtonText}>{settings?.heroPrimaryLabel || "Shop Now"}</Text><Ionicons name="arrow-forward" size={14} color={colors.ink} /></View>
-        </View>
-      </Pressable>}
-
       {Boolean(storefront.data?.creators?.length) && <>
         <SectionHeader title="Creator galleries" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.brandList}>
@@ -254,8 +254,8 @@ export default function HomeScreen() {
         </Pressable>
       ) : null}
 
-      <SectionHeader title="Featured Products" onViewAll={() => router.push("/search")} />
-      {featuredProducts.length ? <ProductGrid products={featuredProducts} /> : <Text style={styles.muted}>{featured.isLoading ? "Loading products..." : "Products are being curated."}</Text>}
+      <SectionHeader title="Top picks for you" onViewAll={() => router.push("/search")} />
+      {visualProducts.length ? <ProductGrid products={featuredProducts.length ? featuredProducts : popularProducts} /> : <Text style={styles.muted}>{featured.isLoading ? "Loading products..." : "Products are being curated."}</Text>}
 
       {flashSale.data?.products.length ? <><SectionHeader title="Flash Sale" onViewAll={() => router.push("/search")} /><ProductGrid products={flashSale.data.products} /></> : null}
 

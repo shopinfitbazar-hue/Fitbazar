@@ -144,6 +144,7 @@ model IdempotencyKey {
 }
 
 model User {
+  followedShops ShopFollow[]
   id            String    @id @default(cuid())
   name          String?
   email         String    @unique
@@ -204,7 +205,18 @@ model DeliveryPartner {
   @@index([currentZone])
 }
 
+model ShopFollow {
+  vendorId String
+  userId String
+  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([vendorId,userId])
+  @@index([userId])
+}
+
 model Vendor {
+  followers ShopFollow[]
   id                 String         @id @default(cuid())
   userId             String         @unique
   user               User           @relation(fields: [userId], references: [id])

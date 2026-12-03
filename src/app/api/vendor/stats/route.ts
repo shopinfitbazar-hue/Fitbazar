@@ -15,10 +15,18 @@ export async function GET() {
     await expireExpiredPartnerships();
 
     const { vendor } = auth;
-    const startOfDay = new Date();
-    startOfDay.setHours(0, 0, 0, 0);
+    // Nepal has a fixed UTC+05:45 offset; compute the business day independently
+    // of whichever timezone the hosting runtime happens to use.
+    const now = new Date();
+    const nepalNow = new Date(now.getTime() + 345 * 60 * 1000);
+    const startOfDay = new Date(Date.UTC(
+      nepalNow.getUTCFullYear(),
+      nepalNow.getUTCMonth(),
+      nepalNow.getUTCDate(),
+    ) - 345 * 60 * 1000);
 
-    const [fullVendor, ordersToday, pendingOrders, todayRevenue, allReviews, recentOrders, recentVendorReviews] = await Promise.all([
+    const weekStart = new Date(startOfDay.getTime() - 6 * 24 * 60 * 60 * 1000);
+    const [fullVendor, ordersToday, pendingOrders, todayRevenue, ratings, recentOrders, recentVendorReviews, lowStock, dailySales, topProducts] = await Promise.all([
       prisma.vendor.findUnique({
         where: { id: vendor.id },
         select: {
@@ -54,15 +62,13 @@ export async function GET() {
           totalAmount: true,
         },
       }),
-      prisma.review.findMany({
+      prisma.review.aggregate({
         where: {
           product: {
             vendorId: vendor.id,
           },
         },
-        select: {
-          rating: true,
-        },
+        _avg: { rating: true },
       }),
       prisma.order.findMany({
         where: { vendorId: vendor.id },
@@ -77,6 +83,7 @@ export async function GET() {
               product: {
                 select: {
                   name: true,
+                  images: true,
                 },
               },
             },
@@ -97,11 +104,12 @@ export async function GET() {
         orderBy: { createdAt: "desc" },
         take: 5,
       }),
+      prisma.product.findMany({where:{vendorId:vendor.id,isActive:true,stock:{lte:5}},select:{id:true,name:true,images:true,stock:true},orderBy:[{stock:"asc"},{id:"asc"}],take:5}),
+      prisma.$queryRaw<Array<{day:string;orders:number;revenue:number}>>`SELECT TO_CHAR("createdAt" AT TIME ZONE 'Asia/Kathmandu', 'YYYY-MM-DD') AS day, COUNT(*)::int AS orders, COALESCE(SUM("totalAmount"), 0)::float AS revenue FROM "Order" WHERE "vendorId" = ${vendor.id} AND "createdAt" >= ${weekStart} GROUP BY 1 ORDER BY 1`,
+      prisma.product.findMany({where:{vendorId:vendor.id,isActive:true},select:{id:true,name:true,images:true,price:true,totalSold:true},orderBy:[{totalSold:"desc"},{id:"asc"}],take:5}),
     ]);
 
-    const avgRating = allReviews.length
-      ? Number((allReviews.reduce((sum, review) => sum + review.rating, 0) / allReviews.length).toFixed(1))
-      : 0;
+    const avgRating = Number((ratings._avg.rating ?? 0).toFixed(1));
 
     const events = await prisma.analyticsEvent.groupBy({
       by: ["eventType"], where: { path: "/s/" + vendor.id, createdAt: { gte: startOfDay } }, _count: true,
@@ -117,6 +125,9 @@ export async function GET() {
         avgRating,
       },
       recentOrders,
+      lowStock,
+      dailySales,
+      topProducts,
       recentReviews: recentVendorReviews,
     });
   } catch (error) {

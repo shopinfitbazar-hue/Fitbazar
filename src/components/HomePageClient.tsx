@@ -213,21 +213,12 @@ export default function HomePageClient({
   ];
   return (
     <div className="container py-3">
-      {windows.length > 0 && <section className="section" aria-labelledby="shop-window-title">
-        <div className="mb-3 flex items-baseline justify-between gap-2"><h1 id="shop-window-title" className="font-serif text-3xl sm:text-4xl">{lang === "ne" ? "पसलको झलक" : "Shop windows"}</h1><span className="text-sm text-text-muted">FIT BAZAR</span></div>
-        <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
-          {windows.map((shop,i) => <Link href={`/shop/${shop.slug}`} key={shop.slug} className="group relative w-[68%] max-w-80 shrink-0 snap-start overflow-hidden rounded-lg sm:w-[31%]">
-            <div className="relative aspect-[5/4] overflow-hidden"><SmartImage src={shop.photo} alt={shop.name} fill priority={i===0} sizes="(max-width: 540px) 68vw, 320px" className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" /></div>
-            <div className="flex items-center justify-between gap-2 border-b border-border-light py-2"><strong className="truncate">{shop.name}</strong><ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-fb-pink"/></div>
-          </Link>)}
-        </div>
-      </section>}
-      {(!windows.length || banners.length > 0) && <section className="section">
+      {(banners.length > 0 || windows.length > 0) && <section className="section">
         <div className="hero-shell overflow-hidden rounded-[8px]">
           <div className="relative h-[160px] bg-[#e9edf2] sm:h-[225px] lg:h-[290px]">
-            {banners.length ? (
+            {activeBannerItem?.imageUrl || windows[0]?.photo ? (
               <SmartImage
-                src={activeBannerItem?.imageUrl}
+                src={activeBannerItem?.imageUrl || windows[0]?.photo}
                 alt={activeBannerItem?.title || t("hero_banner_alt")}
                 fill
                 priority
@@ -291,7 +282,7 @@ export default function HomePageClient({
             </div>
             <div className="mt-3 flex flex-wrap gap-2 lg:mt-0 lg:flex-none">
               <Link
-                href={hero.primaryHref}
+                href={getSafeHref(activeBannerItem?.linkUrl || hero.primaryHref, "/products")}
                 className="inline-flex min-h-11 items-center justify-center rounded-[6px] bg-[#d7ad72] px-5 text-[13px] font-bold text-[#101827] hover:bg-[#e2c08f]"
               >
                 {hero.primaryLabel}
@@ -307,15 +298,6 @@ export default function HomePageClient({
         </div>
       </section>}
 
-      {creators.length > 0 && <section id="creators" className="section scroll-mt-24">
-        <h2>{t("creator_galleries")}</h2>
-        <div className="flex gap-4 overflow-x-auto py-3">{creators.map(shop => <article key={shop.id} className="w-64 shrink-0">
-          <div className="grid grid-cols-2 gap-1">{shop.products.slice(0,2).map(product => <Link key={product.slug} href={`/products/${product.slug}`} aria-label={product.name}>
-            <SmartImage width={128} height={172} sizes="128px" src={product.images[0]} alt={product.name} loading="lazy" className="aspect-[3/4] w-full rounded object-cover" />
-          </Link>)}</div>
-          <Link href={`/shop/${shop.slug}`} className="mt-2 block font-semibold">{shop.shopName} <span className="text-sm text-text-muted">@{shop.tiktok}</span></Link>
-        </article>)}</div>
-      </section>}
       <section className="section">
         <div className="section-shell">
           <SectionHeading
@@ -328,10 +310,10 @@ export default function HomePageClient({
                 <Link
                   key={category.slug}
                   href={category.href}
-                  className="min-w-[92px] text-center"
+                  className="min-w-[68px] text-center"
                 >
                   <div
-                    className="mx-auto flex h-16 w-16 items-center justify-center rounded-[8px] border border-border-light text-text-primary shadow-[var(--shadow-sm)]"
+                    className="mx-auto flex h-12 w-12 items-center justify-center rounded-[8px] border border-border-light text-text-primary shadow-[var(--shadow-sm)]"
                     style={{ backgroundColor: ["#f8dcd7", "#f7e7d5", "#e3efe9", "#e9edf7"][index % 4] }}
                   >
                     <Icon className="h-6 w-6" strokeWidth={1.8} />
@@ -344,6 +326,38 @@ export default function HomePageClient({
         </div>
       </section>
 
+      <section className="section">
+        <div className="section-shell">
+          <SectionHeading
+            title={lang === "ne" ? "तपाईंका लागि छनोट" : "Top picks for you"}
+            actionHref="/products?sort=popularity"
+          />
+          <div className={productGridClass}>
+            {mostPopular.map((product) => (
+              <ProductCard key={product.id} {...product} />
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {windows.length > 0 && <section className="section" aria-labelledby="shop-window-title">
+        <div className="mb-3 flex items-baseline justify-between gap-2"><h1 id="shop-window-title" className="font-serif text-3xl sm:text-4xl">{lang === "ne" ? "पसलको झलक" : "Shop windows"}</h1><span className="text-sm text-text-muted">FIT BAZAR</span></div>
+        <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+          {windows.map((shop,i) => <Link href={`/shop/${shop.slug}`} key={shop.slug} className="group relative w-[68%] max-w-80 shrink-0 snap-start overflow-hidden rounded-lg sm:w-[31%]">
+            <div className="relative aspect-[5/4] overflow-hidden"><SmartImage src={shop.photo} alt={shop.name} fill priority={i===0} sizes="(max-width: 540px) 68vw, 320px" className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" /></div>
+            <div className="flex items-center justify-between gap-2 border-b border-border-light py-2"><strong className="truncate">{shop.name}</strong><ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-fb-pink"/></div>
+          </Link>)}
+        </div>
+      </section>}
+      {creators.length > 0 && <section id="creators" className="section scroll-mt-24">
+        <h2>{t("creator_galleries")}</h2>
+        <div className="flex gap-4 overflow-x-auto py-3">{creators.map(shop => <article key={shop.id} className="w-64 shrink-0">
+          <div className="grid grid-cols-2 gap-1">{shop.products.slice(0,2).map(product => <Link key={product.slug} href={`/products/${product.slug}`} aria-label={product.name}>
+            <SmartImage width={128} height={172} sizes="128px" src={product.images[0]} alt={product.name} loading="lazy" className="aspect-[3/4] w-full rounded object-cover" />
+          </Link>)}</div>
+          <Link href={`/shop/${shop.slug}`} className="mt-2 block font-semibold">{shop.shopName} <span className="text-sm text-text-muted">@{shop.tiktok}</span></Link>
+        </article>)}</div>
+      </section>}
       <section className="section">
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_360px]">
           {[
@@ -387,20 +401,6 @@ export default function HomePageClient({
                 <p className="mt-3 truncate text-[13px] font-semibold text-text-primary">{item.label}</p>
                 <p className="mt-1 line-clamp-1 text-[11px] text-text-muted">{item.detail}</p>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      <section className="section">
-        <div className="section-shell">
-          <SectionHeading
-            title={t("popular_products")}
-            actionHref="/products?sort=popularity"
-          />
-          <div className={productGridClass}>
-            {mostPopular.map((product) => (
-              <ProductCard key={product.id} {...product} />
             ))}
           </div>
         </div>

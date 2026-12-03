@@ -2,8 +2,9 @@
 
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import ShopOrderQr from "@/components/ShopOrderQr";
+import SmartImage from "@/components/ui/SmartImage";
 import Header from "@/components/Header";
-import { Search, Package, Truck, CheckCircle, Clock, XCircle } from "lucide-react";
+import { Search, Package, Truck, CheckCircle, Clock, XCircle, X } from "lucide-react";
 import { formatPriceNpr } from "@/lib/catalog";
 import { useLanguage } from "@/lib/LanguageContext";
 import VendorSidebar from "@/components/VendorSidebar";
@@ -29,6 +30,7 @@ type VendorOrder = {
     id: string;
     quantity: number;
     product: {
+      images:string[];
       name: string;
     };
   }>;
@@ -62,6 +64,14 @@ export default function VendorOrdersPage() {
   const [feedback, setFeedback] = useState<Record<string,string>>({});
   const [orders, setOrders] = useState<VendorOrder[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    setSearchQuery(params.get("q") || "");
+    const requestedStatus = params.get("status");
+    if (requestedStatus && (requestedStatus === "ALL" || statusFilterOptions.includes(requestedStatus))) {
+      setStatusFilter(requestedStatus);
+    }
+  }, []);
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
@@ -131,13 +141,15 @@ export default function VendorOrdersPage() {
           isSuspended={vendorMeta?.isSuspended}
           subtitle={t("orders")}
         />
-        <section className="flex-1 p-4 md:p-6">
-          <h1 className="mb-5 md:mb-8">{t("orders")}</h1>
+        <section className="min-w-0 flex-1 p-4 md:p-6">
+          <div className="mb-4 flex items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">{lang === "ne" ? "तपाईंका अर्डर" : "My orders"}</h1><p className="mt-1 text-sm text-text-muted">{orders.filter(order => order.status === "PENDING").length} {lang === "ne" ? "नयाँ अनुरोध" : "new requests"}</p></div><button type="button" title={lang === "ne" ? "अर्डर खोज्नुहोस्" : "Search orders"} onClick={() => document.getElementById("vendor-order-search")?.focus()} className="rounded-full border p-3"><Search size={18}/></button></div>
 
-        <div className="mb-6 flex flex-col gap-4 md:flex-row">
+        <nav aria-label={t("orderStatus")} className="mb-3 flex gap-1 overflow-x-auto rounded-md bg-[#101827] p-1">{[["ALL",t("all_status")],["PENDING",lang==="ne"?"नयाँ":"New"],["RECEIVED",t("received")],["PACKED",t("packed")],["HANDED_TO_DELIVERY",t("in_transit")]].map(([value,label])=><button key={value} type="button" aria-pressed={statusFilter===value} onClick={()=>setStatusFilter(value)} className={`shrink-0 rounded px-3 py-2 text-sm font-semibold ${statusFilter===value?"bg-[#f4cf87] text-[#101827]":"text-white"}`}>{label}</button>)}</nav>
+        <div className="mb-4 flex flex-col gap-4 md:flex-row">
           <div className="relative flex-1">
             <Search className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-text-muted" />
             <input
+              id="vendor-order-search"
               type="text"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
@@ -163,7 +175,7 @@ export default function VendorOrdersPage() {
                   <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <div className="flex items-center gap-4">
                       <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-fb-pink-bg">
-                        <status.icon className="h-6 w-6 text-fb-pink" />
+                        {order.items[0]?.product.images?.[0] ? <SmartImage width={48} height={48} src={order.items[0].product.images[0]} alt="" className="h-12 w-12 rounded object-cover"/> : <status.icon className="h-6 w-6 text-fb-pink" />}
                       </div>
                       <div>
                         <h3 className="text-[18px] font-semibold text-text-primary">{order.orderNumber}</h3>
@@ -183,8 +195,8 @@ export default function VendorOrdersPage() {
                       <span className="text-lg font-bold text-text-primary">{formatPriceNpr(order.totalAmount)}</span>
                     </div>
 
-                    <button onClick={() => setSelectedOrder(selectedOrder === order.id ? null : order.id)} className="text-sm font-semibold text-fb-pink hover:underline">
-                      {selectedOrder === order.id ? t("hide_details") : t("view_details")}
+                    <button aria-label={selectedOrder === order.id ? t("hide_details") : t("view_details")} aria-expanded={selectedOrder === order.id} onClick={() => setSelectedOrder(selectedOrder === order.id ? null : order.id)} className="rounded-full p-2 text-text-muted hover:bg-[var(--bg-hover)]">
+                      {selectedOrder === order.id ? <X size={18}/> : <Package size={18}/>}
                     </button>
                   </div>
                 </div>
@@ -204,6 +216,7 @@ export default function VendorOrdersPage() {
                 {feedback[order.id] && <p role="alert" className="mx-5 mb-3 text-sm">{feedback[order.id]}</p>}
                 {selectedOrder === order.id ? (
                   <div className="border-t border-border-light bg-[var(--bg-surface)] p-6">
+                    {["PENDING","RECEIVED","PACKED","HANDED_TO_DELIVERY","DELIVERED"].includes(order.status) && <ol className="mb-4 flex flex-wrap gap-2">{[["PENDING",t("pending")],["RECEIVED",t("received")],["PACKED",t("packed")],["HANDED_TO_DELIVERY",t("in_transit")],["DELIVERED",t("delivered")]].map(([stage,label],i,steps)=><li key={stage} aria-current={order.status===stage?"step":undefined} className={`border-b-2 px-1 py-1 text-xs ${i<=steps.findIndex(([s])=>s===order.status)?"border-[#ad803e] font-bold":"border-gray-200"}`}>{i+1}. {label}</li>)}</ol>}
                     <ShopOrderQr id={order.id} vendor />
                     <div className="mt-3 grid gap-6 md:grid-cols-2">
                       <div>

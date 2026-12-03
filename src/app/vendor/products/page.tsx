@@ -94,6 +94,7 @@ export default function VendorProductsPage() {
   const [operation, setOperation] = useState("stock");
   const [bulkValue, setBulkValue] = useState("");
   const [query, setQuery] = useState("");
+  useEffect(() => { setQuery(new URLSearchParams(window.location.search).get("q") || ""); }, []);
   const deferredQuery = useDeferredValue(query);
   const [form, setForm] = useState<VendorProductForm>(createEmptyForm());
   const [saving, setSaving] = useState(false);
@@ -282,7 +283,7 @@ export default function VendorProductsPage() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <label><input type="checkbox" checked={products.length > 0 && products.every(p => selected.includes(p.id))} onChange={e => setSelected(e.target.checked ? products.map(p => p.id) : [])} /> Select shown products</label>
+            <label id="bulk-actions" className="scroll-mt-28"><input type="checkbox" checked={products.length > 0 && products.every(p => selected.includes(p.id))} onChange={e => setSelected(e.target.checked ? products.map(p => p.id) : [])} /> Select shown products</label>
             <select aria-label="Bulk action" value={operation} onChange={e => setOperation(e.target.value)}>
               <option value="stock">Set stock</option><option value="price">Set price (NPR)</option><option value="category">Change category</option><option value="images">Use photos from editor</option><option value="draft">Unpublish for review</option><option value="delete">Delete selected</option>
             </select>
