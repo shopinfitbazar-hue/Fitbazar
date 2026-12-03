@@ -251,17 +251,17 @@ export default async function VendorStorePage({
       />
       <Header />
       <div className="container py-4">
-        {vendor.banner && <SmartImage width={1200} height={288} sizes="100vw" src={vendor.banner} alt={vendor.shopName} className="max-h-72 w-full object-contain" />}
+        {vendor.banner && <SmartImage width={1200} height={288} sizes="100vw" src={vendor.banner} alt={vendor.shopName} className="max-h-72 w-full rounded-md object-cover" />}
         <section className="rounded-[8px] bg-card p-5">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-4">
-              <div className="flex h-20 w-20 items-center justify-center rounded-full border border-border-light bg-fb-pink-bg text-[28px] font-bold text-fb-pink">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#101827] text-[24px] font-bold text-[#f4cf87]">
                 {vendor.logo ? <SmartImage fill sizes="80px" src={vendor.logo} alt="" className="h-full w-full rounded-full object-cover" /> : vendor.shopName.charAt(0)}
               </div>
               <div>
                 <h1 className="text-[24px] font-bold text-text-primary">{vendor.shopName}</h1>
                 <p className="mt-1 text-[14px] text-text-secondary">{vendor.description || t("vendor_store_default_blurb", lang)}</p>
-                <div className="mt-2 flex items-center gap-2 text-[13px] text-text-secondary">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-text-secondary">
                   <Star className="h-4 w-4 fill-[#FFC94A] text-[#FFC94A]" />
                   <span>{averageVendorRating}</span>
                   <span>•</span>

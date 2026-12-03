@@ -167,18 +167,17 @@ function ProductCard({
   return (
     <Link
       href={href}
-      className="product-card group flex h-full min-w-0 snap-start flex-col overflow-hidden rounded-[8px] border border-border-light bg-card shadow-[0_10px_28px_rgba(17,24,39,0.05)] transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(17,24,39,0.09)]"
+      className="product-card group flex h-full min-w-0 snap-start flex-col overflow-hidden bg-card"
     >
-      <div className="relative aspect-[4/5] shrink-0 overflow-hidden bg-[var(--bg-surface)]">
+      <div className="relative aspect-[4/5] shrink-0 overflow-hidden rounded-md bg-[var(--bg-surface)]">
         <SmartImage
           src={image}
           alt={name}
           fill
           sizes="(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 18vw"
-          className="object-cover transition-transform duration-500 group-hover:scale-[1.06]"
+          className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.025]"
         />
 
-        <div className="absolute inset-x-0 top-0 h-24 bg-[linear-gradient(180deg,rgba(17,24,39,0.14),transparent)]" />
 
         <div className="absolute left-2 top-2 flex flex-col gap-1">
           {badges.map((badge) => (
@@ -212,12 +211,10 @@ function ProductCard({
           </button>
         ) : null}
 
-        <div className="absolute inset-x-4 bottom-4 hidden h-10 translate-y-5 items-center justify-center rounded-[4px] bg-[rgba(16,24,39,0.86)] px-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-white opacity-0 backdrop-blur-md transition-all duration-300 group-hover:translate-y-0 group-hover:opacity-100 md:flex">
-          {t("view_details")}
-        </div>
       </div>
 
-      <div className="flex flex-1 flex-col p-2.5">
+      <div className="flex flex-1 flex-col px-1 pb-2 pt-2">
+        <h3 className="line-clamp-2 text-[15px] font-semibold leading-tight text-text-primary">{name}</h3>
         <button
           type="button"
           onClick={(event) => {
@@ -225,19 +222,17 @@ function ProductCard({
             event.stopPropagation();
             if (vendorPath) router.push(vendorPath);
           }}
-          className={`block truncate text-[11px] font-medium uppercase tracking-[0.18em] text-text-muted ${vendorPath ? "" : "cursor-default"}`}
+          className={`mt-1 block truncate text-left text-xs font-medium text-text-muted ${vendorPath ? "" : "cursor-default"}`}
           aria-label={vendorPath ? `Open ${vendorName}` : vendorName}
         >
           {vendorName}
         </button>
-        <h3 className="mt-2 min-h-[41px] line-clamp-2 text-[15px] font-semibold leading-[1.35] text-text-primary">{name}</h3>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <span className="text-[17px] font-bold leading-none text-[var(--text-price)]">{formatPrice(price)}</span>
+          <span className="text-[17px] font-bold leading-none text-[#89602d]">{formatPrice(price)}</span>
           {originalPrice && originalPrice > price ? (
             <>
               <span className="text-[12px] text-text-muted line-through">{formatPrice(originalPrice)}</span>
-              <span className="rounded-full bg-fb-pink-bg px-2 py-1 text-[11px] font-semibold text-fb-pink">{discountPercent || 0}% OFF</span>
             </>
           ) : null}
         </div>

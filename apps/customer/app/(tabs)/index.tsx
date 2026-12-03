@@ -175,9 +175,23 @@ export default function HomeScreen() {
 
       <Pressable accessibilityRole="button" onPress={() => router.push("/search")} style={styles.search}>
         <Ionicons name="search-outline" size={18} color={colors.inkMuted} />
-        <Text style={styles.searchText}>Search for products, brands and more...</Text>
+        <Text style={styles.searchText}>Search shops and styles</Text>
       </Pressable>
 
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
+        {categoryItems.map((category) => {
+          const normalized = normalizeCategory(category.name);
+          const product = visualProducts.find((entry) => normalizeCategory(entry.category || "").includes(normalized) || normalized.includes(normalizeCategory(entry.category || "")));
+          return (
+            <Pressable key={category.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/search", params: { category: category.name } })} style={styles.category}>
+              <View style={styles.categoryCircle}>
+                {category.image || product?.images?.[0] ? <Image alt={`${category.name} category`} cachePolicy="memory-disk" contentFit="cover" source={optimizedImageUrl(category.image || product?.images?.[0] || "", 160)} style={styles.categoryImage} /> : <Ionicons name="shirt-outline" size={25} color={colors.ink} />}
+              </View>
+              <Text numberOfLines={1} style={styles.categoryText}>{category.name.replace("'s Fashion", "")}</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
       {windows.length > 0 && <View>
         <SectionHeader title="Shop windows" />
         <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={228} decelerationRate="fast" contentContainerStyle={{gap:12}}>
@@ -219,20 +233,7 @@ export default function HomeScreen() {
           </View>)}
         </ScrollView>
       </>}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
-        {categoryItems.map((category) => {
-          const normalized = normalizeCategory(category.name);
-          const product = visualProducts.find((entry) => normalizeCategory(entry.category || "").includes(normalized) || normalized.includes(normalizeCategory(entry.category || "")));
-          return (
-            <Pressable key={category.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/search", params: { category: category.name } })} style={styles.category}>
-              <View style={styles.categoryCircle}>
-                {category.image || product?.images?.[0] ? <Image alt={`${category.name} category`} cachePolicy="memory-disk" contentFit="cover" source={optimizedImageUrl(category.image || product?.images?.[0] || "", 160)} style={styles.categoryImage} /> : <Ionicons name="shirt-outline" size={25} color={colors.ink} />}
-              </View>
-              <Text numberOfLines={1} style={styles.categoryText}>{category.name.replace("'s Fashion", "")}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+
 
       {heroProduct ? (
         <Pressable accessibilityLabel="Open Style Reel" accessibilityRole="button" onPress={() => router.push("/style-reel")} style={styles.styleReel}>

@@ -121,14 +121,14 @@ export default function VendorDashboard() {
             <p className="mt-1 text-[13px] text-text-muted">{new Date().toLocaleDateString("en-NP", { weekday: "long", month: "long", day: "numeric" })}</p>
           </div>
 
-          <div className="mt-4 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            {stats.map((stat) => (
-              <div key={stat.label} className="rounded-[8px] border border-border-light bg-card p-5 shadow-[var(--shadow-sm)]">
+          <div className="mt-4 grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
+            {stats.map((stat, index) => (
+              <div key={stat.label} className={`min-w-0 rounded-lg border border-black/5 p-3 sm:p-4 ${["bg-[#eef6f1]", "bg-[#f0f4fa]", "bg-[#fff4de]", "bg-[#f6eff5]"][index % 4]}`}>
                 <div className="flex items-center gap-3">
                   <stat.icon className={`h-6 w-6 ${stat.tone}`} />
-                  <span className="text-[12px] uppercase tracking-[1px] text-text-muted">{stat.label}</span>
+                  <span className="text-xs font-semibold text-[#465266]">{stat.label}</span>
                 </div>
-                <div className="mt-4 text-[28px] font-bold text-text-primary">{loading ? "..." : stat.value}</div>
+                <div className="mt-3 break-words text-xl font-bold tabular-nums text-[#101827] sm:text-2xl">{loading ? "..." : stat.value}</div>
               </div>
             ))}
           </div>

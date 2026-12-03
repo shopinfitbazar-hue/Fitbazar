@@ -159,7 +159,7 @@ export default function VendorOrdersPage() {
 
             return (
               <div key={order.id} className="overflow-hidden rounded-[8px] bg-card shadow-[var(--shadow-sm)]">
-                <div className="p-6">
+                <div className="p-4 md:p-5">
                   <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
                     <div className="flex items-center gap-4">
                       <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-fb-pink-bg">
@@ -199,7 +199,7 @@ export default function VendorOrdersPage() {
                       onPointerUp={event => { if(Number(event.currentTarget.value) >= 95) void updateOrderStatus(order.id,"RECEIVED"); else setSwipes(v => ({...v,[order.id]:0})); }}
                       onKeyUp={event => { if(Number(event.currentTarget.value) === 100) void updateOrderStatus(order.id,"RECEIVED"); }} />
                   </label>
-                  <button className="btn-primary" disabled={busy[order.id]} onClick={() => void updateOrderStatus(order.id,"RECEIVED")}>{lang === "ne" ? "स्वीकार गर्नुहोस्" : "Accept request"}</button>
+                  <button className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#f4cf87] px-4 font-semibold text-[#101827] disabled:opacity-60" disabled={busy[order.id]} onClick={() => void updateOrderStatus(order.id,"RECEIVED")}><CheckCircle size={17} aria-hidden />{lang === "ne" ? "स्वीकार गर्नुहोस्" : "Accept request"}</button>
                 </div>}
                 {feedback[order.id] && <p role="alert" className="mx-5 mb-3 text-sm">{feedback[order.id]}</p>}
                 {selectedOrder === order.id ? (

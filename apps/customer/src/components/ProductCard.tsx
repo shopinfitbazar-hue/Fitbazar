@@ -3,7 +3,7 @@ import { router } from "expo-router";
 import { Image } from "expo-image";
 import type { PublicProductSummary } from "@fitbazar/shared-types";
 import { money } from "@/utils/format";
-import { colors, radius, shadow, spacing } from "@/styles/theme";
+import { colors, radius, spacing } from "@/styles/theme";
 import { IMAGE_PLACEHOLDER, optimizedImageUrl } from "@/utils/image";
 
 export function ProductCard({ product, compact = false, fill = false }: { product: PublicProductSummary; compact?: boolean; fill?: boolean }) {
@@ -44,11 +44,7 @@ const styles = StyleSheet.create({
   card: {
     width: 168,
     overflow: "hidden",
-    borderWidth: 1,
-    borderColor: colors.line,
-    borderRadius: radius.md,
     backgroundColor: colors.surface,
-    ...shadow,
   },
   compact: {
     width: "48%",
@@ -61,10 +57,10 @@ const styles = StyleSheet.create({
   },
   image: {
     width: "100%",
-    aspectRatio: 1,
+    aspectRatio: 0.8,
     backgroundColor: colors.mist,
   },
-  media: { position: "relative" },
+  media: { position: "relative", overflow: "hidden", borderRadius: radius.sm },
   stockScrim: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(16,24,39,0.26)" },
   placeholder: {
     alignItems: "center",
@@ -72,10 +68,10 @@ const styles = StyleSheet.create({
   },
   body: {
     gap: spacing.xs,
-    padding: spacing.sm,
+    paddingVertical: spacing.sm,
+    paddingHorizontal: 2,
   },
   name: {
-    minHeight: 36,
     color: colors.ink,
     fontSize: 14,
     fontWeight: "800",
@@ -93,7 +89,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   price: {
-    color: colors.ink,
+    color: colors.goldDark,
     fontSize: 15,
     fontWeight: "900",
   },

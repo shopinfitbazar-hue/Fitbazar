@@ -265,7 +265,7 @@ export default function ProductDetailsScreen() {
         <Text style={styles.title}>{product.name}</Text>
         <View style={styles.metaRow}>
           <Text style={styles.price}>{money(product.price)}</Text>
-          {product.compareAtPrice ? <Text style={styles.compare}>{money(product.compareAtPrice)}</Text> : null}
+          {product.compareAtPrice && product.compareAtPrice > product.price ? <Text style={styles.compare}>{money(product.compareAtPrice)}</Text> : null}
           {rating ? <Text style={styles.rating}>{rating} stars</Text> : null}
         </View>
         <Text style={[styles.stock, isOutOfStock && styles.outOfStock]}>{isOutOfStock ? "Out of stock" : product.stock && product.stock <= 5 ? `Only ${product.stock} left` : "In stock"}</Text>
@@ -277,7 +277,7 @@ export default function ProductDetailsScreen() {
             <Text style={styles.optionTitle}>Colors</Text>
             <View style={styles.optionRow}>
               {product.colors.map((color) => (
-                <Pressable key={color} accessibilityRole="button" onPress={() => setSelectedColor(color)} style={[styles.optionPill, selectedColor === color && styles.optionPillActive]}><Text style={[styles.optionText, selectedColor === color && styles.optionTextActive]}>{color}</Text></Pressable>
+                <Pressable key={color} accessibilityRole="button" accessibilityState={{selected:selectedColor === color}} onPress={() => setSelectedColor(color)} style={[styles.optionPill, selectedColor === color && styles.optionPillActive]}><Text style={[styles.optionText, selectedColor === color && styles.optionTextActive]}>{color}</Text></Pressable>
               ))}
             </View>
           </View>
@@ -288,7 +288,7 @@ export default function ProductDetailsScreen() {
             <Text style={styles.optionTitle}>Sizes</Text>
             <View style={styles.optionRow}>
               {product.sizes.map((size) => (
-                <Pressable key={size} accessibilityRole="button" onPress={() => setSelectedSize(size)} style={[styles.optionPill, selectedSize === size && styles.optionPillActive]}><Text style={[styles.optionText, selectedSize === size && styles.optionTextActive]}>{size}</Text></Pressable>
+                <Pressable key={size} accessibilityRole="button" accessibilityState={{selected:selectedSize === size}} onPress={() => setSelectedSize(size)} style={[styles.optionPill, selectedSize === size && styles.optionPillActive]}><Text style={[styles.optionText, selectedSize === size && styles.optionTextActive]}>{size}</Text></Pressable>
               ))}
             </View>
           </View>
@@ -380,7 +380,7 @@ const styles = StyleSheet.create({
   },
   image: {
     width: "100%",
-    aspectRatio: 0.95,
+    aspectRatio: 0.84,
     backgroundColor: colors.mist,
   },
   imageSlide: { alignItems: "center", justifyContent: "center", backgroundColor: colors.surface },
@@ -427,7 +427,7 @@ const styles = StyleSheet.create({
     gap: spacing.sm,
   },
   price: {
-    color: colors.ink,
+    color: colors.goldDark,
     fontSize: 22,
     fontWeight: "900",
   },
