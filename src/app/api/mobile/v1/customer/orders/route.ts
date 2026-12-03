@@ -46,6 +46,7 @@ export async function GET(request: Request) {
               isPartnered: true,
             },
           },
+          shopQr: { select: { reference: true } },
           deliveryAssignment: {
             select: {
               status: true,

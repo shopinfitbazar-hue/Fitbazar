@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Image, TextInput, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -17,7 +17,7 @@ type OrderFilter = "ACTIVE" | "DELIVERED" | "CANCELLED";
 
 const statusSteps: Array<{ status: OrderStatus; label: string }> = [
   { status: "PENDING", label: "Placed" },
-  { status: "RECEIVED", label: "Received" },
+  { status: "RECEIVED", label: "Accepted" },
   { status: "PACKED", label: "Packed" },
   { status: "HANDED_TO_DELIVERY", label: "Shipped" },
   { status: "DELIVERED", label: "Delivered" },
@@ -45,6 +45,20 @@ function OrderTimeline({ order }: { order: OrderDto }) {
       <View style={[styles.timelineProgress, { width: `${Math.max(0, current) * 25}%` }]} />
     </View>
   );
+}
+
+function ShopPayment({ order }: {order:OrderDto}) {
+  const [open,setOpen] = useState(false);
+  const [reference,setReference] = useState("");
+  const path = "/api/orders/"+encodeURIComponent(order.id)+"/shop-qr";
+  const qr = useQuery({queryKey:["shop-qr",order.id],queryFn:()=>api.get<{eligible:boolean;image:string|null;reference:string|null}>(path),enabled:open,gcTime:0});
+  const send = useMutation({mutationFn:()=>api.post(path,{reference}),onSuccess:()=>qr.refetch()});
+  return <View style={{gap:8}}>
+    <Pressable accessibilityRole="button" onPress={()=>setOpen(!open)} style={styles.actionButton}><Ionicons name="qr-code-outline" size={18}/><Text style={styles.actionText}>Shop payment QR</Text></Pressable>
+    {open && <>{qr.isFetching && <ActivityIndicator/>}{qr.data?.image && <><Image accessibilityLabel="Payment QR for this shop and order" source={{uri:qr.data.image}} resizeMode="contain" style={{width:"100%",height:220}}/><Text>Check the shop name and amount in your bank app.</Text></>}
+    {qr.data?.reference ? <Text>Submitted reference: {qr.data.reference}</Text> : qr.data?.image ? <><TextInput accessibilityLabel="Bank transaction reference" placeholder="Bank transaction reference" maxLength={64} value={reference} onChangeText={setReference} style={styles.actionButton}/><PrimaryButton disabled={send.isPending || send.isSuccess || reference.trim().length<4} onPress={()=>send.mutate()}>Attach reference</PrimaryButton></> : null}
+    {(qr.error || send.error) && <Text accessibilityRole="alert">{(qr.error || send.error)?.message}</Text>}</>}
+  </View>;
 }
 
 export default function OrdersScreen() {
@@ -103,6 +117,7 @@ export default function OrdersScreen() {
               </View>
               <Text style={styles.vendor}>{order.vendor?.shopName || "FitBazar vendor"}</Text>
               <OrderTimeline order={order} />
+              {order.shopQr && <ShopPayment order={order} />}
               <View style={styles.row}>
                 <Text style={styles.date}>{shortDate(order.createdAt)} · {order.paymentMethod}</Text>
                 <Text style={styles.amount}>{money(order.totalAmount)}</Text>

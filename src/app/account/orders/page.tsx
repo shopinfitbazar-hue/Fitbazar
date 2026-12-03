@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Header from "@/components/Header";
+import ShopOrderQr from "@/components/ShopOrderQr";
 import Footer from "@/components/Footer";
 import Link from "next/link";
 import { CheckCircle, Clock, FileText, Mail, Package, Package2, Printer, Truck, XCircle } from "lucide-react";
@@ -500,6 +501,7 @@ export default function OrdersPage() {
                         </button>
                       </div>
 
+                      <ShopOrderQr id={order.id} />
                       <OrderInvoice order={order} />
 
                       {order.status === "DELIVERED" ? (

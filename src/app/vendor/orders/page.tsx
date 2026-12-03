@@ -1,6 +1,7 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useState } from "react";
+import ShopOrderQr from "@/components/ShopOrderQr";
 import Header from "@/components/Header";
 import { Search, Package, Truck, CheckCircle, Clock, XCircle } from "lucide-react";
 import { formatPriceNpr } from "@/lib/catalog";
@@ -55,7 +56,10 @@ const vendorActionLabels: Record<string, string> = {
 };
 
 export default function VendorOrdersPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const [swipes, setSwipes] = useState<Record<string, number>>({});
+  const [busy, setBusy] = useState<Record<string, boolean>>({});
+  const [feedback, setFeedback] = useState<Record<string,string>>({});
   const [orders, setOrders] = useState<VendorOrder[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
@@ -94,17 +98,27 @@ export default function VendorOrdersPage() {
   );
 
   const updateOrderStatus = async (orderId: string, newStatus: string) => {
+    if (busy[orderId]) return;
+    setBusy(v => ({...v,[orderId]:true}));
+    setFeedback(v => ({...v,[orderId]:""}));
+    try {
     const response = await fetch(`/api/vendor/orders/${orderId}/status`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: newStatus }),
     });
     const data = await response.json();
-    if (!response.ok) return;
+    if (!response.ok) throw new Error(data.error || "Could not update this order.");
 
     setOrders((current) =>
       current.map((order) => (order.id === orderId ? { ...order, status: data.order.status } : order)),
     );
+    } catch (error) {
+      setFeedback(v => ({...v,[orderId]:error instanceof Error ? error.message : "Try again."}));
+    } finally {
+      setBusy(v => ({...v,[orderId]:false}));
+      setSwipes(v => ({...v,[orderId]:0}));
+    }
   };
 
   return (
@@ -175,9 +189,23 @@ export default function VendorOrdersPage() {
                   </div>
                 </div>
 
+                {order.status === "PENDING" && <div className="mx-5 mb-4 flex flex-wrap items-center gap-3 border-t border-border-light pt-3">
+                  <label className="flex min-w-40 flex-1 flex-col text-xs font-semibold text-text-secondary">
+                    {lang === "ne" ? "स्वीकार गर्न सार्नुहोस्" : "Slide to accept"}
+                    <input type="range" min={0} max={100} value={swipes[order.id] || 0} disabled={busy[order.id]}
+                      className="min-h-10 w-full accent-[#ad803e]"
+                      onChange={event => { const value = Number(event.currentTarget.value); setSwipes(v => ({...v,[order.id]:value})); }}
+                      onPointerCancel={() => setSwipes(v => ({...v,[order.id]:0}))}
+                      onPointerUp={event => { if(Number(event.currentTarget.value) >= 95) void updateOrderStatus(order.id,"RECEIVED"); else setSwipes(v => ({...v,[order.id]:0})); }}
+                      onKeyUp={event => { if(Number(event.currentTarget.value) === 100) void updateOrderStatus(order.id,"RECEIVED"); }} />
+                  </label>
+                  <button className="btn-primary" disabled={busy[order.id]} onClick={() => void updateOrderStatus(order.id,"RECEIVED")}>{lang === "ne" ? "स्वीकार गर्नुहोस्" : "Accept request"}</button>
+                </div>}
+                {feedback[order.id] && <p role="alert" className="mx-5 mb-3 text-sm">{feedback[order.id]}</p>}
                 {selectedOrder === order.id ? (
                   <div className="border-t border-border-light bg-[var(--bg-surface)] p-6">
-                    <div className="grid gap-6 md:grid-cols-2">
+                    <ShopOrderQr id={order.id} vendor />
+                    <div className="mt-3 grid gap-6 md:grid-cols-2">
                       <div>
                         <h4 className="mb-3 font-semibold text-text-primary">{t("customer_information")}</h4>
                         <p className="text-sm text-text-secondary"><span className="text-text-muted">{t("name")}:</span> {order.customer.name || t("customer")}</p>
@@ -188,9 +216,9 @@ export default function VendorOrdersPage() {
                       <div>
                         <h4 className="mb-3 font-semibold text-text-primary">{t("update_status")}</h4>
                         <div className="flex flex-wrap gap-2">
-                          {(vendorStatusTransitions[order.status] || []).map((statusOption) => (
+                          {(vendorStatusTransitions[order.status] || []).filter(s => s !== "RECEIVED").map((statusOption) => (
                             <button
-                              key={statusOption}
+                              key={statusOption} disabled={busy[order.id]}
                               onClick={() => updateOrderStatus(order.id, statusOption)}
                               className="rounded-[4px] bg-fb-pink px-3 py-1.5 text-xs font-bold text-white transition-opacity hover:opacity-90"
                             >

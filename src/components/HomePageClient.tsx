@@ -199,6 +199,10 @@ export default function HomePageClient({
     return items.slice(0, 10);
   }, [categories]);
 
+  const windows = [
+    ...creators.flatMap(shop => shop.products[0]?.images[0] ? [{slug:shop.slug, name:shop.shopName, photo:shop.products[0].images[0]}] : []),
+    ...allShopProducts.flatMap(p => p.vendorSlug && p.images[0] ? [{slug:p.vendorSlug, name:p.vendorName, photo:p.images[0]}] : []),
+  ].filter((shop,i,items) => items.findIndex(other => other.slug === shop.slug) === i).slice(0,8);
   const activeBannerItem = banners[activeBanner];
   const productGridClass = "grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4";
   const trustBadges = [
@@ -209,7 +213,16 @@ export default function HomePageClient({
   ];
   return (
     <div className="container py-3">
-      <section className="section">
+      {windows.length > 0 && <section className="section" aria-labelledby="shop-window-title">
+        <div className="mb-3 flex items-baseline justify-between gap-2"><h1 id="shop-window-title" className="font-serif text-3xl sm:text-4xl">{lang === "ne" ? "पसलको झलक" : "Shop windows"}</h1><span className="text-sm text-text-muted">FIT BAZAR</span></div>
+        <div className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2">
+          {windows.map((shop,i) => <Link href={`/shop/${shop.slug}`} key={shop.slug} className="group relative w-[68%] max-w-80 shrink-0 snap-start overflow-hidden rounded-lg sm:w-[31%]">
+            <div className="relative aspect-[5/4] overflow-hidden"><SmartImage src={shop.photo} alt={shop.name} fill priority={i===0} sizes="(max-width: 540px) 68vw, 320px" className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-105" /></div>
+            <div className="flex items-center justify-between gap-2 border-b border-border-light py-2"><strong className="truncate">{shop.name}</strong><ChevronRight aria-hidden className="h-5 w-5 shrink-0 text-fb-pink"/></div>
+          </Link>)}
+        </div>
+      </section>}
+      {(!windows.length || banners.length > 0) && <section className="section">
         <div className="hero-shell overflow-hidden rounded-[8px]">
           <div className="relative h-[160px] bg-[#e9edf2] sm:h-[225px] lg:h-[290px]">
             {banners.length ? (
@@ -274,7 +287,7 @@ export default function HomePageClient({
 
           <div className="relative z-[3] bg-[#101827] px-4 py-3 sm:px-6 sm:py-4 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:px-8">
             <div className="max-w-[44rem]">
-              <h1 className="text-[1.6rem] font-black leading-[1.18] text-white sm:text-[2rem] lg:text-[2.45rem]">{activeBannerItem?.title || hero.title}</h1>
+              <h2 className="text-[1.6rem] font-black leading-[1.18] text-white sm:text-[2rem] lg:text-[2.45rem]">{activeBannerItem?.title || hero.title}</h2>
             </div>
             <div className="mt-3 flex flex-wrap gap-2 lg:mt-0 lg:flex-none">
               <Link
@@ -292,7 +305,7 @@ export default function HomePageClient({
             </div>
           </div>
         </div>
-      </section>
+      </section>}
 
       {creators.length > 0 && <section id="creators" className="section scroll-mt-24">
         <h2>{t("creator_galleries")}</h2>

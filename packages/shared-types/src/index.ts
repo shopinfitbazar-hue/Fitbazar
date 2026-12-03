@@ -227,6 +227,7 @@ export type OrderItemDto = {
 };
 
 export type OrderDto = {
+  shopQr?: {reference: string | null} | null;
   id: string;
   orderNumber: string;
   checkoutGroupId?: string | null;

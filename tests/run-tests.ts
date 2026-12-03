@@ -1,3 +1,4 @@
+import { allowsShopQr, bankReference } from "../src/lib/shop-payment";
 import assert from "node:assert/strict";
 import {
   buildBroadcastRecipientReport,
@@ -404,6 +405,16 @@ run("supported payment methods stay constrained and human-readable", () => {
   assert.equal(mapProviderMethod("LOCAL_CARD"), "Local Cards");
   assert.equal(mapProviderMethod("CONNECTIPS"), "connectIPS");
   assert.equal(mapProviderMethod("KHALTI"), "KHALTI");
+});
+
+run("shop QR is only available for accepted, unpaid COD orders", () => {
+  const order = {paymentMethod:"COD",paymentStatus:"PENDING",status:"RECEIVED"};
+  assert.ok(allowsShopQr(order));
+  for (const status of ["PENDING","DELIVERED","CANCELLED","DISPUTED"]) assert.ok(!allowsShopQr({...order,status}));
+  assert.ok(!allowsShopQr({...order,paymentStatus:"PAID"}));
+  assert.ok(!allowsShopQr({...order,paymentMethod:"KHALTI"}));
+  assert.equal(bankReference("  TX-1234 "), "TX-1234");
+  for (const value of [null, {}, "", "A".repeat(65), "<html>"]) assert.equal(bankReference(value), null);
 });
 
 console.log("All launch guardrail tests passed.");

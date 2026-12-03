@@ -345,6 +345,7 @@ model Order {
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
   vendorReviews      VendorReview[]
+  shopQr             OrderShopQr?
   deliveryAssignment DeliveryAssignment?
 
   @@index([checkoutGroupId])
@@ -353,6 +354,14 @@ model Order {
   @@index([vendorId, status, createdAt])
   @@index([createdAt])
   @@index([status, createdAt])
+}
+
+model OrderShopQr {
+  orderId   String @id
+  order     Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  image     Bytes
+  mime      String
+  reference String?
 }
 
 model DeliveryAssignment {

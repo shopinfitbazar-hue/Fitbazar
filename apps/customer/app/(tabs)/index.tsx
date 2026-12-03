@@ -69,6 +69,10 @@ export default function HomeScreen() {
   const featuredProducts = featured.data?.products ?? [];
   const popularProducts = popular.data?.products ?? [];
   const visualProducts = [...featuredProducts, ...popularProducts];
+  const windows = [
+    ...(storefront.data?.creators ?? []).flatMap(shop => shop.products[0]?.images[0] ? [{slug:shop.slug,name:shop.shopName,photo:shop.products[0].images[0]}] : []),
+    ...visualProducts.flatMap(p => p.vendor?.slug && p.images[0] ? [{slug:p.vendor.slug,name:p.vendor.shopName,photo:p.images[0]}] : []),
+  ].filter((shop,i,all) => all.findIndex(other => other.slug === shop.slug) === i).slice(0,8);
   const categoryItems = (categoryData.data?.categories.length ? categoryData.data.categories : fallbackCategories).slice(0, 8);
   const heroProduct = featuredProducts[0] || popularProducts[0];
   const banners = storefront.data?.banners ?? [];
@@ -174,7 +178,16 @@ export default function HomeScreen() {
         <Text style={styles.searchText}>Search for products, brands and more...</Text>
       </Pressable>
 
-      <Pressable accessibilityRole="button" onPress={openHero} style={styles.hero}>
+      {windows.length > 0 && <View>
+        <SectionHeader title="Shop windows" />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} snapToInterval={228} decelerationRate="fast" contentContainerStyle={{gap:12}}>
+          {windows.map(shop => <Pressable key={shop.slug} accessibilityRole="button" accessibilityLabel={`Visit ${shop.name}`} onPress={() => router.push({ pathname:"/shop", params:{slug:shop.slug} })} style={({pressed}) => ({width:216,opacity:pressed ? 0.85 : 1})}>
+            <Image alt={shop.name} source={optimizedImageUrl(shop.photo,720)} contentFit="cover" cachePolicy="memory-disk" transition={140} style={{width:"100%",aspectRatio:1.25,borderRadius:8}} />
+            <View style={{flexDirection:"row",alignItems:"center",paddingVertical:8,gap:8}}><Text numberOfLines={1} style={[styles.brandName,{flex:1}]}>{shop.name}</Text><Ionicons name="arrow-forward" size={18} color={colors.goldDark}/></View>
+          </Pressable>)}
+        </ScrollView>
+      </View>}
+      {(!windows.length || banner) && <Pressable accessibilityRole="button" onPress={openHero} style={styles.hero}>
         <View style={styles.heroMedia}>
           {banner?.imageUrl || heroProduct?.images?.[0] ? (
             <Image alt={banner?.title || settings?.heroTitle || "FitBazar featured collection"} cachePolicy="memory-disk" contentFit="cover" contentPosition="center" placeholder={{ blurhash: IMAGE_PLACEHOLDER }} source={optimizedImageUrl(heroImageUrl, 1200, 84)} style={styles.heroImage} transition={120} />
@@ -189,7 +202,7 @@ export default function HomeScreen() {
           </View>
           <View style={styles.heroButton}><Text style={styles.heroButtonText}>{settings?.heroPrimaryLabel || "Shop Now"}</Text><Ionicons name="arrow-forward" size={14} color={colors.ink} /></View>
         </View>
-      </Pressable>
+      </Pressable>}
 
       {Boolean(storefront.data?.creators?.length) && <>
         <SectionHeader title="Creator galleries" />

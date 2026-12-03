@@ -52,11 +52,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       );
     }
 
-    const updatedOrder = await prisma.order.update({
-      where: { id },
+    const updated = await prisma.order.updateMany({
+      where: { id, vendorId: vendor.id, status: order.status },
       data: { status: body.status },
     });
 
+    if (!updated.count) return NextResponse.json({ error: "Order already changed. Refresh and try again." }, { status: 409 });
+    const updatedOrder = { id, status: body.status };
     await prisma.notification.create({
       data: {
         userId: order.customerId,
