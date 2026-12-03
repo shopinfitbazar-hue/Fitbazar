@@ -311,7 +311,7 @@ export default function HomePageClient({
         <h2>{t("creator_galleries")}</h2>
         <div className="flex gap-4 overflow-x-auto py-3">{creators.map(shop => <article key={shop.id} className="w-64 shrink-0">
           <div className="grid grid-cols-2 gap-1">{shop.products.slice(0,2).map(product => <Link key={product.slug} href={`/products/${product.slug}`} aria-label={product.name}>
-            <img src={product.images[0]} alt={product.name} loading="lazy" className="aspect-[3/4] w-full rounded object-cover" />
+            <SmartImage width={128} height={172} sizes="128px" src={product.images[0]} alt={product.name} loading="lazy" className="aspect-[3/4] w-full rounded object-cover" />
           </Link>)}</div>
           <Link href={`/shop/${shop.slug}`} className="mt-2 block font-semibold">{shop.shopName} <span className="text-sm text-text-muted">@{shop.tiktok}</span></Link>
         </article>)}</div>

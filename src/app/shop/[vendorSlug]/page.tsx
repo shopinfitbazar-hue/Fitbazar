@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import SmartImage from "@/components/ui/SmartImage";
 import Header from "@/components/Header";
 import ShopContacts from "@/components/ShopContacts";
 import Footer from "@/components/Footer";
@@ -250,12 +251,12 @@ export default async function VendorStorePage({
       />
       <Header />
       <div className="container py-4">
-        {vendor.banner && <img src={vendor.banner} alt={vendor.shopName} className="max-h-72 w-full object-contain" />}
+        {vendor.banner && <SmartImage width={1200} height={288} sizes="100vw" src={vendor.banner} alt={vendor.shopName} className="max-h-72 w-full object-contain" />}
         <section className="rounded-[8px] bg-card p-5">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-4">
               <div className="flex h-20 w-20 items-center justify-center rounded-full border border-border-light bg-fb-pink-bg text-[28px] font-bold text-fb-pink">
-                {vendor.logo ? <img src={vendor.logo} alt="" className="h-full w-full rounded-full object-cover" /> : vendor.shopName.charAt(0)}
+                {vendor.logo ? <SmartImage fill sizes="80px" src={vendor.logo} alt="" className="h-full w-full rounded-full object-cover" /> : vendor.shopName.charAt(0)}
               </div>
               <div>
                 <h1 className="text-[24px] font-bold text-text-primary">{vendor.shopName}</h1>

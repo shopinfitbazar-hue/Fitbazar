@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { toQR } from "toqr";
 import { useEffect, useState } from "react";
 
@@ -31,7 +32,7 @@ export default function ShopQr({ id, name }: { id: string; name: string }) {
   if (!images.png) return null;
   return <section aria-label="Shop QR code" className="mb-4">
     <style media="print">{`body * { visibility: hidden } #shop-poster, #shop-poster * { visibility: visible } #shop-poster { position:absolute; inset:0; text-align:center; } #shop-poster img { margin:auto; width:65%; }`}</style>
-    <div id="shop-poster"><h2>{name}</h2><img src={images.png} alt={"Scan to visit " + name} width="180" height="180" /><p>Shop on Fit Bazar</p></div>
+    <div id="shop-poster"><h2>{name}</h2><Image unoptimized src={images.png} alt={"Scan to visit " + name} width="180" height="180" /><p>Shop on Fit Bazar</p></div>
     <div className="flex flex-wrap gap-2"><a download="shop-qr.png" className="btn-ghost" href={images.png}>Download PNG</a><a download="shop-qr.svg" className="btn-ghost" href={images.svg}>Download SVG</a><button className="btn-ghost" onClick={() => window.print()}>Print poster</button></div>
   </section>;
 }

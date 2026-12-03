@@ -1,4 +1,5 @@
 "use client";
+import Image from "next/image";
 import { useEffect, useState } from "react";
 
 export default function ShopOrderQr({id,vendor=false}:{id:string;vendor?:boolean}) {
@@ -28,8 +29,8 @@ export default function ShopOrderQr({id,vendor=false}:{id:string;vendor?:boolean
   if (!error && !qr?.reference && (!qr?.eligible || (!vendor && !qr.image))) return null;
   return <section className="account-no-print space-y-2 rounded-lg border border-border-light p-4">
     <h3 className="font-semibold">Shop payment QR</h3>
-    {qr?.image && <img src={qr.image} alt="Payment QR from the shop for this order" width={210} height={210} className="max-h-64 max-w-full object-contain"/>}
-    {qr?.eligible && vendor && !qr.image && <label className="block">Attach this shop's QR (PNG/JPEG, up to 512 KB)<input type="file" accept="image/png,image/jpeg" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void send(f);}}/></label>}
+    {qr?.image && <Image unoptimized src={qr.image} alt="Payment QR from the shop for this order" width={210} height={210} className="max-h-64 max-w-full object-contain"/>}
+    {qr?.eligible && vendor && !qr.image && <label className="block">Attach the shop QR (PNG/JPEG, up to 512 KB)<input type="file" accept="image/png,image/jpeg" disabled={busy} onChange={e=>{const f=e.target.files?.[0];if(f)void send(f);}}/></label>}
     {qr?.reference ? <p>Customer reference: <strong>{qr.reference}</strong> · Check against bank records.</p> : !vendor && qr?.image && <div className="space-y-2"><p>Verify the shop name and order amount in your bank app before paying.</p><input aria-label="Bank transaction reference" placeholder="Bank transaction reference" maxLength={64} value={reference} onChange={e=>setReference(e.target.value)}/><button disabled={busy||reference.trim().length<4} className="btn-primary" onClick={()=>void send(reference)}>Attach reference</button></div>}
     {error && <p role="alert">{error}</p>}
   </section>;
