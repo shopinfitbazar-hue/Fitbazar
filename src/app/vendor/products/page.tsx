@@ -62,8 +62,8 @@ const createEmptyForm = (): VendorProductForm => ({
   compareAtPrice: 0,
   stock: 0,
   description: "",
-  sizes: "S,M,L,XL",
-  colors: "Red,Blue,Black",
+  sizes: "",
+  colors: "",
   images: "",
   isFestivalSale: false,
   isYearRoundSale: false,
@@ -72,7 +72,23 @@ const createEmptyForm = (): VendorProductForm => ({
 });
 
 export default function VendorProductsPage() {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
+  const [step, setStep] = useState(0);
+  const [stepError, setStepError] = useState("");
+  const labels = lang === "ne" ? ["फोटो", "विवरण", "मूल्य र स्टक"] : ["Photos", "Details", "Price & stock"];
+  const focusEditor = () => requestAnimationFrame(() => document.getElementById("listing-heading")?.focus());
+  function goToStep(next: number) {
+    setStepError("");
+    setStep(next);
+    focusEditor();
+  }
+  function advance() {
+    if (!step && !imageList.length) return setStepError(lang === "ne" ? "एउटा फोटो थप्नुहोस्।" : "Add a photo to continue.");
+    if (step === 1 && (!form.name.trim() || !form.description.trim() || !form.category.trim())) {
+      return setStepError(lang === "ne" ? "नाम, वर्ग र विवरण भर्नुहोस्।" : "Add a name, category and description to continue.");
+    }
+    goToStep(step + 1);
+  }
   const [products, setProducts] = useState<VendorProduct[]>([]);
   const [selected, setSelected] = useState<string[]>([]);
   const [operation, setOperation] = useState("stock");
@@ -104,7 +120,7 @@ export default function VendorProductsPage() {
   }, [loadProducts]);
 
   const startEdit = (product: VendorProduct) => {
-    document.getElementById("editor-name")?.focus();
+    goToStep(0);
     setForm({
       id: product.id,
       name: product.name,
@@ -152,7 +168,7 @@ export default function VendorProductsPage() {
     } finally { setSaving(false); }
   }
 
-  const resetForm = () => setForm(createEmptyForm());
+  const resetForm = () => { setForm(createEmptyForm()); setStep(0); setStepError(""); };
 
   const makeCoverImage = (imageUrl: string) => {
     setForm((current) => {
@@ -179,10 +195,15 @@ export default function VendorProductsPage() {
     }
 
     if (Number(form.price) <= 0) {
-      setError("Enter a valid product price.");
+      setStepError(lang === "ne" ? "मान्य मूल्य राख्नुहोस्।" : "Enter a price above zero.");
       return;
     }
 
+    if (!Number.isInteger(form.stock) || form.stock < 0) {
+      setStepError(lang === "ne" ? "स्टक शून्य वा धनात्मक पूर्ण संख्या हुनुपर्छ।" : "Stock must be zero or a positive whole number.");
+      return;
+    }
+    setStepError("");
     setSaving(true);
     try {
       const payload = {
@@ -213,8 +234,10 @@ export default function VendorProductsPage() {
         await loadProducts();
       } else {
         const data = await response.json();
-        setError(data.error || "Unable to save product.");
+        setStepError(data.error || "Unable to save product.");
       }
+    } catch {
+      setStepError(lang === "ne" ? "जडान जाँचेर फेरि प्रयास गर्नुहोस्।" : "Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -248,7 +271,7 @@ export default function VendorProductsPage() {
         <section className="min-w-0 flex-1 p-4 md:p-6">
           <div className="rounded-[8px] bg-card p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <button type="button" onClick={() => { resetForm(); document.getElementById("editor-name")?.focus(); }} className="btn-primary">{t("add_product")}</button>
+              <button type="button" onClick={() => { resetForm(); focusEditor(); }} className="btn-primary">{t("add_product")}</button>
               <div className="relative min-w-0 flex-1 md:min-w-[280px]">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                 <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("search_products")} className="!pl-10" />
@@ -322,8 +345,8 @@ export default function VendorProductsPage() {
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Admin approval
                 </div>
-                <h2 className="mt-3 text-[20px] font-semibold text-text-primary">{form.id ? t("edit_product") : t("add_product")}</h2>
-                <p className="mt-1 text-[13px] text-text-muted">Write the product story yourself, add photos, and send the draft for review.</p>
+                <h2 id="listing-heading" tabIndex={-1} className="scroll-mt-24 mt-3 text-[20px] font-semibold text-text-primary">{form.id ? t("edit_product") : t("add_product")}</h2>
+
               </div>
               {imageList[0] ? (
                 <div className="flex items-center gap-3 rounded-[8px] border border-border-light bg-[var(--bg-surface)] p-3">
@@ -340,27 +363,14 @@ export default function VendorProductsPage() {
                 </div>
               ) : null}
             </div>
-            <div className="mt-5 grid gap-4 md:grid-cols-2">
-              <div className="md:col-span-2">
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("product_name")}</label>
-                <input id="editor-name" aria-label={t("product_name")} className="scroll-mt-32" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
-              </div>
-              <div>
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("category")}</label>
-                <input value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} />
-              </div>
-              <div>
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("price")}</label>
-                <input type="number" value={form.price || ""} onChange={(event) => setForm((current) => ({ ...current, price: Number(event.target.value) }))} />
-              </div>
-              <div>
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("original_price")}</label>
-                <input type="number" value={form.compareAtPrice || ""} onChange={(event) => setForm((current) => ({ ...current, compareAtPrice: Number(event.target.value) }))} />
-              </div>
-              <div>
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("stock")}</label>
-                <input type="number" value={form.stock || ""} onChange={(event) => setForm((current) => ({ ...current, stock: Number(event.target.value) }))} />
-              </div>
+            <ol className="mt-4 flex gap-2" aria-label={t("add_product")}>
+              {labels.map((label, i) => <li key={label} aria-current={i === step ? "step" : undefined} className="min-w-0 flex-1 text-xs">
+                <span className={`mb-2 block h-1 rounded-full transition-colors motion-reduce:transition-none ${i <= step ? "bg-fb-pink" : "bg-border-light"}`} />
+                {i + 1}. {label}
+              </li>)}
+            </ol>
+            <div key={step} className="listing-step mt-5 grid gap-4 md:grid-cols-2">
+              {step === 0 && <>
               <div className="md:col-span-2">
                 <label className="mb-2 flex items-center gap-2 text-[12px] uppercase tracking-[1px] text-text-muted">
                   <ImagePlus className="h-4 w-4" />
@@ -401,6 +411,17 @@ export default function VendorProductsPage() {
                   <textarea rows={3} value={form.images} onChange={(event) => setForm((current) => ({ ...current, images: event.target.value }))} className="mt-3" />
                 </details>
               </div>
+              </>}
+              {step === 1 && <>
+              <div className="md:col-span-2">
+                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("product_name")}</label>
+                <input id="editor-name" aria-label={t("product_name")} className="scroll-mt-32" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
+              </div>
+              <div>
+                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("category")}</label>
+                <input aria-label={t("category")} value={form.category} onChange={(event) => setForm((current) => ({ ...current, category: event.target.value }))} />
+                <div className="mt-2 flex flex-wrap gap-2">{Array.from(new Set(products.map(p => p.category).filter(Boolean))).slice(0, 5).map(category => <button className="btn-ghost" type="button" key={category} onClick={() => setForm(current => ({ ...current, category }))}>{category}</button>)}</div>
+              </div>
               <div className="md:col-span-2">
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("description")}</label>
                 <textarea
@@ -410,6 +431,23 @@ export default function VendorProductsPage() {
                   placeholder="Describe fabric, fit, occasion, care, and what makes this piece special."
                 />
               </div>
+              </>}
+              {step === 2 && <>
+              <div>
+                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("price")}</label>
+                <input type="number" value={form.price || ""} onChange={(event) => setForm((current) => ({ ...current, price: Number(event.target.value) }))} />
+              </div>
+              <div>
+                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("original_price")}</label>
+                <input type="number" value={form.compareAtPrice || ""} onChange={(event) => setForm((current) => ({ ...current, compareAtPrice: Number(event.target.value) }))} />
+              </div>
+              <div>
+                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("stock")}</label>
+                <input type="number" value={form.stock || ""} onChange={(event) => setForm((current) => ({ ...current, stock: Number(event.target.value) }))} />
+              </div>
+              <details className="md:col-span-2">
+                <summary className="cursor-pointer py-2 font-semibold">{lang === "ne" ? "साइज, रङ र अफर (वैकल्पिक)" : "Sizes, colours & offers (optional)"}</summary>
+                <div className="mt-3 grid gap-4">
               <div className="md:col-span-2">
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("sizes_csv")}</label>
                 <input value={form.sizes} onChange={(event) => setForm((current) => ({ ...current, sizes: event.target.value }))} />
@@ -459,10 +497,20 @@ export default function VendorProductsPage() {
                   </div>
                 </div>
               </div>
+                </div>
+              </details>
+              </>}
             </div>
-            <div className="mt-5 flex gap-3">
-              <button type="button" onClick={saveProduct} className="btn-primary" disabled={saving}>{saving ? `${t("save")}...` : form.id ? t("update_product") : t("create_product")}</button>
-              <button type="button" onClick={resetForm} className="btn-ghost">{t("reset")}</button>
+            {stepError && <p role="alert" className="mt-3 text-sm text-fb-pink">{stepError}</p>}
+            <style jsx>{`
+              @media (prefers-reduced-motion: no-preference) {
+                .listing-step { animation: reveal .18s ease-out; }
+                @keyframes reveal { from { opacity: .5; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+              }
+            `}</style>
+            <div className="mt-5 flex items-center gap-3">
+              {step > 0 && <button type="button" disabled={saving} onClick={() => goToStep(step - 1)} className="btn-ghost">{lang === "ne" ? "पछाडि" : "Back"}</button>}
+              {step < 2 ? <button type="button" onClick={advance} className="btn-primary">{lang === "ne" ? "अर्को" : "Next"}: {labels[step + 1]}</button> : <button type="button" onClick={saveProduct} className="btn-primary" disabled={saving}>{saving ? `${t("save")}...` : form.id ? t("update_product") : t("create_product")}</button>}
             </div>
           </div>
         </section>
