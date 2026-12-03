@@ -12,14 +12,14 @@ export const partnerPlans = {
   [PARTNER_PLAN_MONTHLY]: {
     label: "Monthly Partner",
     months: 1,
-    amount: 4000,
-    monthlyEquivalent: 4000,
+    amount: 0,
+    monthlyEquivalent: 0,
   },
   [PARTNER_PLAN_ANNUAL]: {
     label: "Annual Partner",
     months: 12,
-    amount: 24000,
-    monthlyEquivalent: 2000,
+    amount: 0,
+    monthlyEquivalent: 0,
   },
 } as const;
 

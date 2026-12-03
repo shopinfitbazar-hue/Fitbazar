@@ -348,7 +348,7 @@ export async function createOrdersFromCheckoutPayload(input: {
       const shippingShare = shippingAllocations[index] ?? 0;
       const { totalAmount, commissionAmt, vendorPayout } = calculateOrderAmounts({
         items: vendorItems,
-        commissionPct: vendor.commissionPct,
+        commissionPct: 0, // Fit Bazar covers platform commission during the free launch.
         couponDiscountAmount: couponShare,
         shippingAmount: shippingShare,
       });
