@@ -9,6 +9,7 @@ import {
 } from "../src/lib/admin-notifications";
 import { categoryQueryValue, normalizeCategory } from "../src/lib/categories";
 import { runCartStateTests } from "./cart-state.test";
+import { runMobileCartStateTests } from "./mobile-cart-state.test";
 import { isPrivateNoStorePath, privateNoStoreHeaders, publicCacheHeaders } from "../src/lib/cache-control";
 import { getGoogleOAuthCallbackUrls, hasConfiguredGoogleOAuth } from "../src/lib/google-auth";
 import { redactSensitiveValue, safeErrorMessage } from "../src/lib/log-redaction";
@@ -28,6 +29,7 @@ import {
 import { deriveProductStatus } from "../src/lib/product-status";
 import { getDeliveryMessage, isValidNepalPincode, resolvePincode } from "../src/lib/pincode";
 import { searchSuggestions, suggestionHref } from "../src/lib/search-suggestions";
+import { buildSearchVocabulary, correctCatalogSearchQuery, searchEditDistance } from "../src/lib/search-matching";
 import { getShippingAmount } from "../src/lib/shipping";
 import { buildAppUrl, hashOpaqueToken } from "../src/lib/tokens";
 import { t } from "../src/lib/translations";
@@ -51,6 +53,19 @@ function restoreEnv(previous: Record<string, string | undefined>) {
 }
 
 runCartStateTests(run);
+runMobileCartStateTests(run);
+
+run("catalog search corrects common customer spelling without a hardcoded alias", () => {
+  const vocabulary = buildSearchVocabulary([
+    { name: "Silk Embroidered Saree", category: "Ethnic Wear", tags: ["wedding"] },
+    { name: "Classic Oxford Shirt", category: "Men" },
+  ]);
+
+  assert.equal(correctCatalogSearchQuery("sari", vocabulary), "saree");
+  assert.equal(correctCatalogSearchQuery("shrit", vocabulary), "shirt");
+  assert.equal(correctCatalogSearchQuery("silk sari", vocabulary), "silk saree");
+  assert.equal(searchEditDistance("sari", "saree"), 2);
+});
 
 run("cache headers keep public CDN cache and private no-store separate", () => {
   assert.deepEqual(publicCacheHeaders(120), {
@@ -298,7 +313,9 @@ run("product detail links tolerate ids, copied names, and old short aliases", ()
   assert.equal(normalizeProductLookupTerm("kurtaaaa"), "kurta");
 
   const identityWhere = publicProductIdentityWhere("Silk Embroidered Kurta");
-  assert.deepEqual(identityWhere.OR, [
+  const identityAnd = identityWhere.AND as unknown[];
+  assert.ok(Array.isArray(identityAnd));
+  assert.deepEqual((identityAnd[1] as { OR: unknown }).OR, [
     { slug: "Silk Embroidered Kurta" },
     { slug: "silk-embroidered-kurta" },
     { id: "Silk Embroidered Kurta" },
@@ -306,7 +323,9 @@ run("product detail links tolerate ids, copied names, and old short aliases", ()
 
   const aliasWhere = publicProductAliasWhere("silk-kurta");
   assert.ok(aliasWhere);
-  assert.deepEqual(aliasWhere.AND, [
+  const aliasAnd = aliasWhere.AND as unknown[];
+  assert.ok(Array.isArray(aliasAnd));
+  assert.deepEqual(aliasAnd.slice(1), [
     { name: { contains: "silk", mode: "insensitive" } },
     { name: { contains: "kurta", mode: "insensitive" } },
   ]);

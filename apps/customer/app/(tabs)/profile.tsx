@@ -1,9 +1,9 @@
 import type { ComponentProps } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { useQuery } from "@tanstack/react-query";
-import { Ionicons } from "@expo/vector-icons";
-import { api } from "@/api/client";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { API_BASE_URL, api } from "@/api/client";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
 import { useAuthStore } from "@/state/auth";
@@ -11,7 +11,7 @@ import { colors, radius, spacing } from "@/styles/theme";
 
 type IconName = ComponentProps<typeof Ionicons>["name"];
 
-const menuItems: Array<{ label: string; path: string; icon: IconName }> = [
+const menuItems: Array<{ label: string; path?: string; webPath?: string; icon: IconName }> = [
   { label: "My Orders", path: "/orders", icon: "receipt-outline" },
   { label: "Wishlist", path: "/wishlist", icon: "heart-outline" },
   { label: "Notifications", path: "/notifications", icon: "notifications-outline" },
@@ -21,6 +21,9 @@ const menuItems: Array<{ label: string; path: string; icon: IconName }> = [
   { label: "Referrals", path: "/referrals", icon: "gift-outline" },
   { label: "Customer Support", path: "/support", icon: "chatbubble-ellipses-outline" },
   { label: "Recently Viewed", path: "/recently-viewed", icon: "time-outline" },
+  { label: "Settings", path: "/settings", icon: "settings-outline" },
+  { label: "Privacy Policy", webPath: "/privacy-policy", icon: "shield-checkmark-outline" },
+  { label: "Terms & Conditions", webPath: "/terms-conditions", icon: "document-lock-outline" },
 ];
 
 export default function ProfileScreen() {
@@ -79,7 +82,7 @@ export default function ProfileScreen() {
           <Pressable
             key={item.label}
             accessibilityRole="button"
-            onPress={() => router.push(item.path)}
+            onPress={() => item.path ? router.push(item.path) : void Linking.openURL(`${API_BASE_URL}${item.webPath}`)}
             style={styles.menuItem}
           >
             <View style={styles.menuLabel}>

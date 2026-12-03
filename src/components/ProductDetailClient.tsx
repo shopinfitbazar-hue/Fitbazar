@@ -145,6 +145,7 @@ export default function ProductDetailClient({
   const [quantity, setQuantity] = useState(1);
   const [activeAccordion, setActiveAccordion] = useState("");
   const [added, setAdded] = useState(false);
+  const [cartPending, setCartPending] = useState(false);
   const [pincode, setPincode] = useState("");
   const [deliveryMessage, setDeliveryMessage] = useState(t("enter_pincode_hint"));
   const [reviews, setReviews] = useState<ProductReview[]>(product.reviews);
@@ -257,9 +258,14 @@ export default function ProductDetailClient({
 
   const requireSize = product.sizes.length > 0;
 
-  const handleAddToCart = () => {
+  const handleAddToCart = async () => {
     if (blocksShopping) {
       addToast(t("vendor_account_shopping_blocked"), "error");
+      return false;
+    }
+
+    if (product.stock < 1) {
+      addToast("This product is currently out of stock.", "error");
       return false;
     }
 
@@ -268,29 +274,37 @@ export default function ProductDetailClient({
       return false;
     }
 
-    addItem({
-      productId: product.id,
-      slug: product.slug,
-      name: product.name,
-      price: product.price,
-      originalPrice: product.compareAtPrice ?? undefined,
-      image: safeImages[0] || "",
-      vendorId: product.vendor.id,
-      vendorName: product.vendor.shopName,
-      vendorSlug: product.vendor.slug || undefined,
-      quantity,
-      size: selectedSize || undefined,
-      color: selectedColor || undefined,
-    });
+    setCartPending(true);
+    try {
+      await addItem({
+        productId: product.id,
+        slug: product.slug,
+        name: product.name,
+        price: product.price,
+        originalPrice: product.compareAtPrice ?? undefined,
+        image: safeImages[0] || "",
+        vendorId: product.vendor.id,
+        vendorName: product.vendor.shopName,
+        vendorSlug: product.vendor.slug || undefined,
+        quantity,
+        size: selectedSize || undefined,
+        color: selectedColor || undefined,
+      });
 
-    setAdded(true);
-    addToast(t("added_to_bag"), "success");
-    window.setTimeout(() => setAdded(false), 1500);
-    return true;
+      setAdded(true);
+      addToast(t("added_to_bag"), "success");
+      window.setTimeout(() => setAdded(false), 1500);
+      return true;
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : "Could not add this item to your cart.", "error");
+      return false;
+    } finally {
+      setCartPending(false);
+    }
   };
 
-  const handleBuyNow = () => {
-    if (handleAddToCart()) {
+  const handleBuyNow = async () => {
+    if (await handleAddToCart()) {
       router.push("/checkout");
     }
   };
@@ -717,11 +731,11 @@ export default function ProductDetailClient({
             </div>
           ) : (
             <div className="mt-6 hidden space-y-3 lg:block">
-              <button type="button" onClick={handleAddToCart} className="btn-ghost flex h-[52px] w-full items-center justify-center">
-                {added ? t("added_check") : t("add_to_cart")}
+              <button type="button" disabled={cartPending || product.stock < 1} onClick={() => void handleAddToCart()} className="btn-ghost flex h-[52px] w-full items-center justify-center disabled:cursor-not-allowed disabled:opacity-55">
+                {cartPending ? "Adding..." : added ? t("added_check") : t("add_to_cart")}
               </button>
-              <button type="button" onClick={handleBuyNow} className="btn-primary flex h-[52px] w-full items-center justify-center">
-                {t("buy_now")}
+              <button type="button" disabled={cartPending || product.stock < 1} onClick={() => void handleBuyNow()} className="btn-primary flex h-[52px] w-full items-center justify-center disabled:cursor-not-allowed disabled:opacity-55">
+                {cartPending ? "Please wait..." : t("buy_now")}
               </button>
             </div>
           )}
@@ -785,19 +799,21 @@ export default function ProductDetailClient({
           <div className="mx-auto grid max-w-site grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={handleAddToCart}
-              className="flex h-14 items-center justify-center gap-2 rounded-[4px] border border-[#101827]/25 bg-white px-3 text-[14px] font-bold text-[#101827]"
+              disabled={cartPending || product.stock < 1}
+              onClick={() => void handleAddToCart()}
+              className="flex h-14 items-center justify-center gap-2 rounded-[4px] border border-[#101827]/25 bg-white px-3 text-[14px] font-bold text-[#101827] disabled:opacity-55"
             >
               <ShoppingBag className="h-4 w-4" />
-              {added ? t("added_check") : t("add_to_cart")}
+              {cartPending ? "Adding..." : added ? t("added_check") : t("add_to_cart")}
             </button>
             <button
               type="button"
-              onClick={handleBuyNow}
-              className="flex h-14 items-center justify-center gap-2 rounded-[4px] bg-[#101827] px-3 text-[14px] font-bold text-white shadow-[0_14px_26px_rgba(16,24,39,0.18)]"
+              disabled={cartPending || product.stock < 1}
+              onClick={() => void handleBuyNow()}
+              className="flex h-14 items-center justify-center gap-2 rounded-[4px] bg-[#101827] px-3 text-[14px] font-bold text-white shadow-[0_14px_26px_rgba(16,24,39,0.18)] disabled:opacity-55"
             >
               <Zap className="h-4 w-4" />
-              {t("buy_now")}
+              {cartPending ? "Please wait..." : t("buy_now")}
             </button>
           </div>
         </div>

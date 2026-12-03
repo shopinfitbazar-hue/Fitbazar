@@ -30,6 +30,7 @@ export default function VendorCard({
   logo,
   description,
   rating,
+  reviewCount,
   location,
 }: VendorCardProps) {
   const { t } = useLanguage();
@@ -55,12 +56,10 @@ export default function VendorCard({
       </div>
       <h3 className="mt-4 min-h-[45px] line-clamp-2 text-[17px] font-semibold leading-[1.3] text-text-primary">{shopName}</h3>
       <p className="mt-2 min-h-[40px] line-clamp-2 text-[13px] leading-5 text-text-muted">{location || description || t("fashion_lifestyle")}</p>
-      <div className="mt-auto flex items-center justify-center gap-1 pt-4 text-[13px] text-text-secondary">
-        {[0, 1, 2, 3, 4].map((index) => (
-          <Star key={index} className="h-3.5 w-3.5 fill-[#FFC94A] text-[#FFC94A]" />
-        ))}
-        <span>{rating.toFixed(1)}</span>
-      </div>
+      {reviewCount > 0 && rating > 0 && <div className="mt-auto flex items-center justify-center gap-1 pt-3 text-sm">
+        <Star aria-hidden className="h-4 w-4 fill-[#FFC94A] text-[#FFC94A]" />
+        <span>{rating.toFixed(1)} / 5</span>
+      </div>}
       <span className="btn-ghost mt-5 inline-flex px-4 py-1.5 text-[12px]">{t("visit_shop")}</span>
     </Link>
   );

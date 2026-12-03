@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Header from "@/components/Header";
@@ -45,6 +45,7 @@ function CheckoutPageInner() {
   const initialCoupon = searchParams?.get("coupon") || "";
   const [appliedCoupon, setAppliedCoupon] = useState(initialCoupon);
   const [isProcessing, setIsProcessing] = useState(false);
+  const checkoutKeyRef = useRef(`web-checkout-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
   const [freeDeliveryThreshold, setFreeDeliveryThreshold] = useState(2000);
   const [availablePayments, setAvailablePayments] = useState<Record<SupportedPaymentMethod, boolean>>({
     COD: true,
@@ -231,12 +232,14 @@ function CheckoutPageInner() {
           paymentMethod: selectedPayment,
           deliveryMethod: selectedDelivery,
           couponCode: appliedCoupon || undefined,
+          idempotencyKey: checkoutKeyRef.current,
         }),
       });
 
       const data = await response.json();
 
       if (!response.ok) {
+        checkoutKeyRef.current = `web-checkout-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
         addToast(data.error || t("checkout_failed"), "error");
         return;
       }

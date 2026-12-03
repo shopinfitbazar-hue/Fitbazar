@@ -15,8 +15,13 @@
 /out/
 
 # expo
+.expo/
 **/.expo/*
+apps/customer/builds/
+apps/customer/firebase-service-account*.json
+firebase-debug.log
 **/dist/
+**/dist-release/
 
 # production
 /build
@@ -68,3 +73,4 @@ service-account*.json
 next-env.d.ts
 
 /src/generated/prisma
+.env*

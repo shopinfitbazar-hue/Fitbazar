@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mergeCartCollections, mergeWishlistCollections } from "../src/lib/cart-state";
+import { mergeCartCollections, mergeWishlistCollections, upsertCartItem } from "../src/lib/cart-state";
 
 export function runCartStateTests(run: (name: string, fn: () => void) => void) {
   run("cart merge keeps variants separate and merges same variant quantities", () => {
@@ -79,5 +79,36 @@ export function runCartStateTests(run: (name: string, fn: () => void) => void) {
       merged.map((item) => item.productId),
       ["p1", "p2"],
     );
+  });
+
+  run("cart upsert replaces an optimistic variant with the persisted server item", () => {
+    const next = upsertCartItem(
+      [
+        {
+          id: "optimistic",
+          productId: "p1",
+          name: "Kurta",
+          price: 1000,
+          image: "a.jpg",
+          quantity: 1,
+          size: "M",
+          color: "Blue",
+        },
+      ],
+      {
+        id: "cart-1",
+        productId: "p1",
+        name: "Kurta",
+        price: 1000,
+        image: "a.jpg",
+        quantity: 2,
+        size: "M",
+        color: "Blue",
+      },
+    );
+
+    assert.equal(next.length, 1);
+    assert.equal(next[0].id, "cart-1");
+    assert.equal(next[0].quantity, 2);
   });
 }

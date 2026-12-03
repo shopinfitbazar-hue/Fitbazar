@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
 import { colors, radius, spacing } from "@/styles/theme";
@@ -9,8 +10,9 @@ import { colors, radius, spacing } from "@/styles/theme";
 const initial = { name: "", phone: "", line1: "", zone: "Kathmandu", district: "Kathmandu", isDefault: true };
 export default function AddressesScreen() {
   const client = useQueryClient(); const [form, setForm] = useState(initial);
+  const showFeedback = useFeedback();
   const addresses = useQuery({ queryKey: ["mobile-addresses"], queryFn: () => api.mobileAddresses() });
-  const create = useMutation({ mutationFn: () => api.createMobileAddress(form), onSuccess: async () => { setForm(initial); await client.invalidateQueries({ queryKey: ["mobile-addresses"] }); }, onError: (error) => Alert.alert("Could not save", error instanceof Error ? error.message : "Try again") });
+  const create = useMutation({ mutationFn: () => api.createMobileAddress(form), onSuccess: async () => { setForm(initial); showFeedback("Address saved.", "success"); await client.invalidateQueries({ queryKey: ["mobile-addresses"] }); }, onError: (error) => showFeedback(error instanceof Error ? error.message : "Could not save this address.", "error") });
   const makeDefault = useMutation({ mutationFn: (id: string) => api.updateMobileAddress(id, { isDefault: true }), onSuccess: () => client.invalidateQueries({ queryKey: ["mobile-addresses"] }) });
   const remove = useMutation({ mutationFn: (id: string) => api.deleteMobileAddress(id), onSuccess: () => client.invalidateQueries({ queryKey: ["mobile-addresses"] }) });
   return <Screen contentStyle={styles.screen}>

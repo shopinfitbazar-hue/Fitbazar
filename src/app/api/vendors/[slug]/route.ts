@@ -20,7 +20,6 @@ async function queryPublicVendorDetail(slug: string, category: string | null, so
     where: {
       slug,
       ...publicVendorVisibilityFilter,
-      isPartnered: true,
     },
     select: {
       id: true,

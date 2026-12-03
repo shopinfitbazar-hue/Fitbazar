@@ -3,14 +3,14 @@ import { API_BASE_URL } from "@/api/client";
 
 export const IMAGE_PLACEHOLDER = "L6PZfSi_.AyE_3t7t7R**0o#DgR4";
 
-export function optimizedImageUrl(value: string | null | undefined, width = 480, quality = 72) {
+export function optimizedImageUrl(value: string | null | undefined, width = 720, quality = 82) {
   if (!value) return null;
   const source = value.startsWith("/") ? `${API_BASE_URL}${value}` : value;
 
   try {
     const url = new URL(source);
     if (url.hostname === "res.cloudinary.com" && url.pathname.includes("/upload/")) {
-      return source.replace("/upload/", `/upload/f_auto,q_${quality},c_limit,w_${width}/`);
+      return source.replace("/upload/", `/upload/f_auto,q_${quality},dpr_auto,c_limit,w_${width}/`);
     }
     if (url.hostname.endsWith("unsplash.com")) {
       url.searchParams.set("w", String(width));

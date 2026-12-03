@@ -72,6 +72,7 @@ function ProductCard({
   const router = useRouter();
   const [animateHeart, setAnimateHeart] = useState(false);
   const [addedToCart, setAddedToCart] = useState(false);
+  const [cartPending, setCartPending] = useState(false);
   const href = `/products/${slug || id}`;
   const image = getShowcaseImageUrl(getSafeImageUrl(images[0], FALLBACK_PRODUCT_IMAGE));
   const vendorPath = vendorSlug ? `/shop/${vendorSlug}` : null;
@@ -115,42 +116,50 @@ function ProductCard({
     addToast(t("added_to_wishlist"), "success");
   };
 
-  const addProductToCart = () => {
+  const addProductToCart = async () => {
     if (!canShop) {
       addToast(t("vendor_account_shopping_blocked"), "error");
       return false;
     }
 
-    addCartItem({
-      productId: id,
-      slug,
-      name,
-      price,
-      originalPrice,
-      image,
-      vendorName,
-      vendorSlug,
-      quantity: 1,
-      size: sizes?.[0],
-      color: colors?.[0],
-    });
+    setCartPending(true);
+    try {
+      await addCartItem({
+        productId: id,
+        slug,
+        name,
+        price,
+        originalPrice,
+        image,
+        vendorName,
+        vendorSlug,
+        quantity: 1,
+        size: sizes?.[0],
+        color: colors?.[0],
+      });
 
-    setAddedToCart(true);
-    window.setTimeout(() => setAddedToCart(false), 1500);
-    addToast(t("added_to_bag"), "success");
-    return true;
+      setAddedToCart(true);
+      window.setTimeout(() => setAddedToCart(false), 1500);
+      addToast(t("added_to_bag"), "success");
+      return true;
+    } catch (error) {
+      addToast(error instanceof Error ? error.message : "Could not add this item to your cart.", "error");
+      return false;
+    } finally {
+      setCartPending(false);
+    }
   };
 
-  const handleAddToCart = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleAddToCart = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    addProductToCart();
+    await addProductToCart();
   };
 
-  const handleBuyNow = (event: React.MouseEvent<HTMLButtonElement>) => {
+  const handleBuyNow = async (event: React.MouseEvent<HTMLButtonElement>) => {
     event.preventDefault();
     event.stopPropagation();
-    if (addProductToCart()) {
+    if (await addProductToCart()) {
       router.push("/checkout");
     }
   };
@@ -208,7 +217,7 @@ function ProductCard({
         </div>
       </div>
 
-      <div className="flex flex-1 flex-col px-3 pb-4 pt-3">
+      <div className="flex flex-1 flex-col p-2.5">
         <button
           type="button"
           onClick={(event) => {
@@ -223,7 +232,7 @@ function ProductCard({
         </button>
         <h3 className="mt-2 min-h-[41px] line-clamp-2 text-[15px] font-semibold leading-[1.35] text-text-primary">{name}</h3>
 
-        <div className="mt-3 flex min-h-[44px] flex-wrap items-start gap-2">
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="text-[17px] font-bold leading-none text-[var(--text-price)]">{formatPrice(price)}</span>
           {originalPrice && originalPrice > price ? (
             <>
@@ -233,7 +242,7 @@ function ProductCard({
           ) : null}
         </div>
 
-        <div className="mt-3 min-h-[18px] truncate text-[12px] text-text-muted">
+        <div className="mt-1 truncate text-[12px] text-text-muted">
           {sizes?.length ? sizes.slice(0, 4).join("  ") : ""}
         </div>
 
@@ -241,17 +250,19 @@ function ProductCard({
           <div className="mt-auto grid grid-cols-2 gap-1.5 pt-3 sm:gap-2">
             <button
               type="button"
-              onClick={handleAddToCart}
-              className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[4px] border border-[#101827]/20 bg-white px-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#101827] hover:bg-[var(--bg-surface)] sm:px-3 sm:text-[11px]"
+              disabled={cartPending}
+              onClick={(event) => void handleAddToCart(event)}
+              className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[4px] border border-[#101827]/20 bg-white px-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#101827] hover:bg-[var(--bg-surface)] disabled:opacity-55 sm:px-3 sm:text-[11px]"
               aria-label={t("add_to_cart")}
             >
               <ShoppingBag className="h-3.5 w-3.5" />
-              <span className="truncate">{addedToCart ? t("added_check") : t("cart")}</span>
+              <span className="truncate">{cartPending ? "..." : addedToCart ? t("added_check") : t("cart")}</span>
             </button>
             <button
               type="button"
-              onClick={handleBuyNow}
-              className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[4px] bg-[#101827] px-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-white shadow-[0_10px_24px_rgba(16,24,39,0.18)] hover:bg-[#182337] sm:px-3 sm:text-[11px]"
+              disabled={cartPending}
+              onClick={(event) => void handleBuyNow(event)}
+              className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[4px] bg-[#101827] px-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-white shadow-[0_10px_24px_rgba(16,24,39,0.18)] hover:bg-[#182337] disabled:opacity-55 sm:px-3 sm:text-[11px]"
               aria-label={t("buy_now")}
             >
               <Zap className="h-3.5 w-3.5" />

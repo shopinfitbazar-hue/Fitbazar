@@ -28,6 +28,9 @@ type VendorSettingsResponse = {
 };
 
 const emptyForm = {
+  whatsapp: "",
+  instagram: "",
+  tiktok: "",
   ownerName: "",
   ownerPhone: "",
   shopName: "",
@@ -59,6 +62,9 @@ export default function VendorSettingsPage() {
 
       setData(result);
       setForm({
+        whatsapp: result.vendor?.whatsapp || "",
+        instagram: result.vendor?.instagram || "",
+        tiktok: result.vendor?.tiktok || "",
         ownerName: result.owner?.name || "",
         ownerPhone: result.owner?.phone || "",
         shopName: result.vendor?.shopName || "",
@@ -121,6 +127,12 @@ export default function VendorSettingsPage() {
 
           <div className="mt-4 rounded-[8px] bg-card p-5">
             <div className="grid gap-4 md:grid-cols-2">
+              {(["whatsapp", "tiktok", "instagram"] as const).map(field => (
+                <label key={field} className="grid gap-1 text-sm">
+                  {{ whatsapp: "WhatsApp number with country code", tiktok: "TikTok username", instagram: "Instagram username" }[field]}
+                  <input value={form[field]} onChange={event => setForm({ ...form, [field]: event.target.value })} />
+                </label>
+              ))}
               <div>
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("full_name")}</label>
                 <input value={form.ownerName} onChange={(event) => setForm((current) => ({ ...current, ownerName: event.target.value }))} />

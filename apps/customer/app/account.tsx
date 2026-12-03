@@ -1,21 +1,23 @@
 import { useEffect, useState } from "react";
-import { Alert, StyleSheet, Text, TextInput, View } from "react-native";
+import { StyleSheet, Text, TextInput, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
 import { colors, radius, spacing } from "@/styles/theme";
 
 export default function AccountScreen() {
   const queryClient = useQueryClient();
+  const showFeedback = useFeedback();
   const profile = useQuery({ queryKey: ["mobile-profile"], queryFn: () => api.mobileProfile() });
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   useEffect(() => { if (profile.data?.user) { setName(profile.data.user.name || ""); setPhone(profile.data.user.phone || ""); } }, [profile.data]);
   const save = useMutation({
     mutationFn: () => api.updateMobileProfile({ name, phone }),
-    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["mobile-profile"] }); Alert.alert("Saved", "Your profile was updated."); },
-    onError: (error) => Alert.alert("Could not save", error instanceof Error ? error.message : "Please try again."),
+    onSuccess: async () => { await queryClient.invalidateQueries({ queryKey: ["mobile-profile"] }); showFeedback("Your profile was updated.", "success"); },
+    onError: (error) => showFeedback(error instanceof Error ? error.message : "Could not save your profile.", "error"),
   });
   return (
     <Screen contentStyle={styles.screen}>

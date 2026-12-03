@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/server-auth";
 import { hasConfiguredMailTransport, sendMail } from "@/lib/mailer";
 import { buildSupportMessages, normalizeSupportStatus } from "@/lib/support";
+import { sendCustomerMobilePush } from "@/lib/mobile-push";
 
 export const dynamic = "force-dynamic";
 
@@ -86,14 +87,21 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     });
 
     if (replyMessage && ticket.user?.id) {
+      const title = `Support reply: ${ticket.topic}`;
       await prisma.notification.create({
         data: {
           userId: ticket.user.id,
-          title: `Support reply: ${ticket.topic}`,
+          title,
           message: replyMessage,
           type: "SUPPORT",
           link: "/account/support",
         },
+      }).catch(() => undefined);
+      await sendCustomerMobilePush([ticket.user.id], {
+        title,
+        body: replyMessage,
+        link: "/support",
+        type: "SUPPORT",
       }).catch(() => undefined);
     }
 

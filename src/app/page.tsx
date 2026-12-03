@@ -177,7 +177,6 @@ async function queryHomepageData() {
       where: {
         isApproved: true,
         isSuspended: false,
-        isPartnered: true,
       },
       include: {
         reviews: {
@@ -211,7 +210,8 @@ async function queryHomepageData() {
       })
     : [];
 
-  const vendors = (topShopVendors.length ? topShopVendors : partneredVendors).slice(0, 4);
+  const vendors = topShopVendors;
+  const newShops = partneredVendors.filter(shop => !vendors.some(featured => featured.id === shop.id));
 
   return {
     banners,
@@ -224,6 +224,7 @@ async function queryHomepageData() {
     specialDiscounts,
     festivalProducts,
     vendors,
+    newShops,
   };
 }
 
@@ -248,6 +249,7 @@ export default async function HomePage() {
     specialDiscounts,
     festivalProducts,
     vendors,
+    newShops,
   } = await getCachedHomepageData();
 
   return (
@@ -267,6 +269,7 @@ export default async function HomePage() {
         yearRoundProducts={yearRoundProducts.map(mapProductToCard)}
         specialDiscounts={specialDiscounts.map(mapProductToCard)}
         vendors={vendors.map(mapVendorToCard)}
+        newShops={newShops.map(mapVendorToCard)}
         hero={{
           eyebrow: siteSettings?.heroEyebrow || defaultSiteSettings.heroEyebrow,
           title: siteSettings?.heroTitle || defaultSiteSettings.heroTitle,

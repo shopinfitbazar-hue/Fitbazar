@@ -209,6 +209,9 @@ model Vendor {
   userId             String         @unique
   user               User           @relation(fields: [userId], references: [id])
   shopName           String
+  whatsapp           String?
+  tiktok              String?
+  instagram          String?
   slug               String         @unique
   logo               String?
   banner             String?

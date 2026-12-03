@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Header from "@/components/Header";
+import ShopContacts from "@/components/ShopContacts";
 import Footer from "@/components/Footer";
 import ProductCard from "@/components/ProductCard";
 import VendorReviewSection from "@/components/VendorReviewSection";
@@ -24,16 +25,19 @@ function buildStoreProductOrderBy(sort: string) {
   return [{ totalSold: "desc" as const }, { createdAt: "desc" as const }];
 }
 
-async function queryVendorStore(vendorSlug: string, category: string | undefined, sort: string) {
+async function queryVendorStore(vendorSlug: string, category: string | undefined, sort: string, q: string, page: number) {
   const vendor = await prisma.vendor.findFirst({
     where: {
       slug: vendorSlug,
       ...publicVendorVisibilityFilter,
-      isPartnered: true,
     },
     select: {
       id: true,
       shopName: true,
+      banner: true,
+      whatsapp: true,
+      instagram: true,
+      tiktok: true,
       slug: true,
       logo: true,
       description: true,
@@ -80,6 +84,7 @@ async function queryVendorStore(vendorSlug: string, category: string | undefined
         ...publicProductVisibilityFilter,
         vendorId: vendor.id,
         ...(category ? { category } : {}),
+        ...(q ? { name: { contains: q, mode: 'insensitive' as const } } : {}),
       },
       include: {
         vendor: {
@@ -103,7 +108,8 @@ async function queryVendorStore(vendorSlug: string, category: string | undefined
         },
       },
       orderBy: buildStoreProductOrderBy(sort),
-      take: 48,
+      skip: (page - 1) * 48,
+      take: 49,
     }),
     prisma.product.findMany({
       where: {
@@ -127,10 +133,10 @@ async function queryVendorStore(vendorSlug: string, category: string | undefined
   };
 }
 
-function getCachedVendorStore(vendorSlug: string, category: string | undefined, sort: string) {
+function getCachedVendorStore(vendorSlug: string, category: string | undefined, sort: string, q = '', page = 1) {
   return unstable_cache(
-    () => queryVendorStore(vendorSlug, category, sort),
-    ["public-vendor-store", vendorSlug, category || "all", sort],
+    () => queryVendorStore(vendorSlug, category, sort, q, page),
+    ["public-vendor-store-v2", vendorSlug, category || "all", sort, q, String(page)],
     {
       revalidate: PUBLIC_CATALOG_REVALIDATE_SECONDS,
       tags: ["public-vendor-store"],
@@ -200,18 +206,23 @@ export default async function VendorStorePage({
   searchParams,
 }: {
   params: Promise<{ vendorSlug: string }>;
-  searchParams: Promise<{ category?: string; sort?: string }>;
+  searchParams: Promise<{ category?: string; sort?: string; q?: string; page?: string }>;
 }) {
   const { vendorSlug } = await params;
-  const { category, sort = "popular" } = await searchParams;
+  const paramsQuery = await searchParams;
+  const { category, sort = "popular" } = paramsQuery;
+  const q = String(paramsQuery.q || "").trim().slice(0, 80);
+  const page = Math.min(10000, Math.max(1, parseInt(paramsQuery.page || "1", 10) || 1));
+  const pageUrl = (p: number) => "?" + new URLSearchParams({ q, sort, ...(category ? { category } : {}), page: String(p) }) + "#products";
   const lang = "en" as Language;
-  const data = await getCachedVendorStore(vendorSlug, category, sort);
+  const data = await getCachedVendorStore(vendorSlug, category, sort, q, page);
   const vendor = data?.vendor;
 
   if (!vendor || !data) {
     notFound();
   }
-  const { products, categories } = data;
+  const categories = data.categories;
+  const products = data.products.slice(0, 48);
 
   const averageVendorRating = vendor.reviews.length
     ? (vendor.reviews.reduce((sum, review) => sum + review.rating, 0) / vendor.reviews.length).toFixed(1)
@@ -238,11 +249,12 @@ export default async function VendorStorePage({
       />
       <Header />
       <div className="container py-4">
+        {vendor.banner && <img src={vendor.banner} alt={vendor.shopName} className="max-h-72 w-full object-contain" />}
         <section className="rounded-[8px] bg-card p-5">
           <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
             <div className="flex items-center gap-4">
               <div className="flex h-20 w-20 items-center justify-center rounded-full border border-border-light bg-fb-pink-bg text-[28px] font-bold text-fb-pink">
-                {vendor.shopName.charAt(0)}
+                {vendor.logo ? <img src={vendor.logo} alt="" className="h-full w-full rounded-full object-cover" /> : vendor.shopName.charAt(0)}
               </div>
               <div>
                 <h1 className="text-[24px] font-bold text-text-primary">{vendor.shopName}</h1>
@@ -260,6 +272,7 @@ export default async function VendorStorePage({
               </div>
             </div>
             <div className="flex flex-wrap gap-2">
+              <ShopContacts id={vendor.id} whatsapp={vendor.whatsapp} tiktok={vendor.tiktok} instagram={vendor.instagram} />
               <Link href="#products" className="btn-ghost">{t("browse_products", lang)}</Link>
             </div>
           </div>
@@ -285,10 +298,19 @@ export default async function VendorStorePage({
             </div>
           </div>
 
+          <form className="flex flex-wrap items-center gap-2 px-4 pb-3">
+            {category && <input type="hidden" name="category" value={category} />}
+            <input aria-label="Search this shop" placeholder="Search this shop" name="q" defaultValue={q} maxLength={80} />
+            <select aria-label="Sort products" name="sort" defaultValue={sort}><option value="popular">Bestsellers</option><option value="newest">New arrivals</option><option value="price_asc">Price low to high</option><option value="price_desc">Price high to low</option></select>
+            <button className="btn-ghost">Search</button>
+          </form>
           {products.length ? (
-            <div className="grid grid-cols-2 gap-3 bg-page md:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 bg-page sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
               {products.map((product) => (
-                <ProductCard key={product.id} {...mapProductToCard(product)} />
+                <div key={product.id} className="flex flex-col bg-card">
+                  <ProductCard {...mapProductToCard(product)} />
+                  {vendor.whatsapp && <a className="px-3 py-2 text-sm underline" href={`https://wa.me/${vendor.whatsapp}?text=${encodeURIComponent("Hello, is " + product.name + " available? " + canonicalUrl("/products/" + product.slug))}`}>Enquire on WhatsApp</a>}
+                </div>
               ))}
             </div>
           ) : (
@@ -301,6 +323,10 @@ export default async function VendorStorePage({
           )}
         </section>
 
+        <nav aria-label="Shop catalogue pages" className="flex gap-3">
+          {page > 1 && <Link className="btn-ghost" href={pageUrl(page - 1)}>Previous page</Link>}
+          {data.products.length > 48 && <Link className="btn-ghost" href={pageUrl(page + 1)}>Next page</Link>}
+        </nav>
         <VendorReviewSection
           vendorId={vendor.id}
           initialReviews={vendor.reviews.map((review) => ({

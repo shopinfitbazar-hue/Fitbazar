@@ -103,10 +103,15 @@ export async function GET() {
       ? Number((allReviews.reduce((sum, review) => sum + review.rating, 0) / allReviews.length).toFixed(1))
       : 0;
 
+    const events = await prisma.analyticsEvent.groupBy({
+      by: ["eventType"], where: { path: "/s/" + vendor.id, createdAt: { gte: startOfDay } }, _count: true,
+    });
+    const contacts = Object.fromEntries(events.map(event => [event.eventType, event._count]));
     return NextResponse.json({
       vendor: fullVendor || vendor,
       stats: {
         todaysRevenue: todayRevenue._sum.totalAmount || 0,
+        contacts,
         ordersToday,
         pendingOrders,
         avgRating,

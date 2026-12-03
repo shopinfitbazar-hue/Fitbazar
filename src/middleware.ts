@@ -103,8 +103,6 @@ function getRateLimit(path: string) {
   if (path.startsWith("/api/admin") || path.startsWith("/admin")) return 300;
   if (path.startsWith("/api/vendor") || path.startsWith("/vendor")) return 300;
   if (path.startsWith("/api/mobile/v1/customer")) return 240;
-  if (path.startsWith("/api/mobile/v1/vendor")) return 240;
-  if (path.startsWith("/api/mobile/v1/delivery")) return 240;
   if (path.startsWith("/api/mobile/v1/devices")) return 120;
   if (path.startsWith("/api/analytics/track")) return 240;
 

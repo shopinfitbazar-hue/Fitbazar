@@ -8,6 +8,7 @@ import { publicProductVisibilityFilter, publicVendorVisibilityFilter } from "@/l
 import { getPublicVendorName, getPublicVendorSlug, type PublicVendorIdentityInput } from "@/lib/public-vendor-identity";
 import { publicCacheHeaders } from "@/lib/cache-control";
 import { getOrSetRedisJson, getRedisCacheVersion } from "@/lib/redis-cache";
+import { buildSearchVocabulary, correctCatalogSearchQuery } from "@/lib/search-matching";
 
 export const PUBLIC_CATALOG_REVALIDATE_SECONDS = 300;
 export const PUBLIC_SEARCH_REVALIDATE_SECONDS = 120;
@@ -23,6 +24,7 @@ export type PublicProductQueryInput = {
   size: string[];
   color: string[];
   q?: string;
+  inStock?: boolean;
   limit: number;
   page: number;
   featured?: boolean;
@@ -115,6 +117,7 @@ export function parsePublicProductQuery(
     size: readAllParams(params, "size").slice(0, 12),
     color: readAllParams(params, "color").slice(0, 12),
     q: readParam(params, "q")?.trim().slice(0, 80) || undefined,
+    inStock: readParam(params, "inStock") === "true" ? true : undefined,
     limit: clampNumber(readParam(params, "limit"), 12, 1, 48),
     page: clampNumber(readParam(params, "page"), 1, 1, 500),
     featured: featured === "true" ? true : undefined,
@@ -162,6 +165,7 @@ function productSelect() {
     category: true,
     sizes: true,
     colors: true,
+    stock: true,
     totalSold: true,
     isFestivalSale: true,
     isYearRoundSale: true,
@@ -178,6 +182,10 @@ function productSelect() {
       select: {
         rating: true,
       },
+      orderBy: {
+        createdAt: "desc",
+      },
+      take: 50,
     },
     _count: {
       select: {
@@ -201,33 +209,36 @@ function withPublicProductVendor<T extends { vendor?: PublicVendorIdentityInput 
 }
 
 function buildProductWhere(input: PublicProductQueryInput): Prisma.ProductWhereInput {
-  const where: Prisma.ProductWhereInput = {
-    ...publicProductVisibilityFilter,
-  };
+  const filters: Prisma.ProductWhereInput[] = [publicProductVisibilityFilter];
 
-  if (input.category) where.category = input.category;
-  if (input.tag === "festival_sale") where.isFestivalSale = true;
-  else if (input.tag === "year_round_sale") where.isYearRoundSale = true;
-  if (input.featured) where.isFeatured = true;
-  if (input.minDiscount !== undefined) where.discountPct = { gte: input.minDiscount };
+  if (input.category) filters.push({ category: input.category });
+  if (input.tag === "festival_sale") filters.push({ isFestivalSale: true });
+  else if (input.tag === "year_round_sale") filters.push({ isYearRoundSale: true });
+  if (input.featured) filters.push({ isFeatured: true });
+  if (input.minDiscount !== undefined) filters.push({ discountPct: { gte: input.minDiscount } });
   if (input.minPrice !== undefined || input.maxPrice !== undefined) {
-    where.price = {
-      ...(input.minPrice !== undefined ? { gte: input.minPrice } : {}),
-      ...(input.maxPrice !== undefined ? { lte: input.maxPrice } : {}),
-    };
+    filters.push({
+      price: {
+        ...(input.minPrice !== undefined ? { gte: input.minPrice } : {}),
+        ...(input.maxPrice !== undefined ? { lte: input.maxPrice } : {}),
+      },
+    });
   }
-  if (input.size.length > 0) where.sizes = { hasSome: input.size };
-  if (input.color.length > 0) where.colors = { hasSome: input.color };
+  if (input.size.length > 0) filters.push({ sizes: { hasSome: input.size } });
+  if (input.color.length > 0) filters.push({ colors: { hasSome: input.color } });
+  if (input.inStock) filters.push({ stock: { gt: 0 } });
   if (input.q) {
-    where.OR = [
-      { name: { contains: input.q, mode: "insensitive" } },
-      { description: { contains: input.q, mode: "insensitive" } },
-      { category: { contains: input.q, mode: "insensitive" } },
-      { tags: { hasSome: [input.q.toLowerCase()] } },
-    ];
+    filters.push({
+      OR: [
+        { name: { contains: input.q, mode: "insensitive" } },
+        { description: { contains: input.q, mode: "insensitive" } },
+        { category: { contains: input.q, mode: "insensitive" } },
+        { tags: { hasSome: [input.q.toLowerCase()] } },
+      ],
+    });
   }
 
-  return where;
+  return { AND: filters };
 }
 
 function buildProductOrderBy(sort: string): Prisma.ProductOrderByWithRelationInput {
@@ -277,31 +288,35 @@ async function queryPublicProducts(input: PublicProductQueryInput) {
 }
 
 function buildSearchWhere(input: PublicSearchQueryInput): Prisma.ProductWhereInput {
-  const where: Prisma.ProductWhereInput = {
-    ...publicProductVisibilityFilter,
-    OR: [
-      { name: { contains: input.q, mode: "insensitive" } },
-      { description: { contains: input.q, mode: "insensitive" } },
-      { category: { contains: input.q, mode: "insensitive" } },
-      { tags: { hasSome: [input.q.toLowerCase()] } },
-    ],
-  };
+  const filters: Prisma.ProductWhereInput[] = [
+    publicProductVisibilityFilter,
+    {
+      OR: [
+        { name: { contains: input.q, mode: "insensitive" } },
+        { description: { contains: input.q, mode: "insensitive" } },
+        { category: { contains: input.q, mode: "insensitive" } },
+        { tags: { hasSome: [input.q.toLowerCase()] } },
+      ],
+    },
+  ];
 
-  if (input.category) where.category = input.category;
+  if (input.category) filters.push({ category: input.category });
   if (input.minPrice !== undefined || input.maxPrice !== undefined) {
-    where.price = {
-      ...(input.minPrice !== undefined ? { gte: input.minPrice } : {}),
-      ...(input.maxPrice !== undefined ? { lte: input.maxPrice } : {}),
-    };
+    filters.push({
+      price: {
+        ...(input.minPrice !== undefined ? { gte: input.minPrice } : {}),
+        ...(input.maxPrice !== undefined ? { lte: input.maxPrice } : {}),
+      },
+    });
   }
-  if (input.size) where.sizes = { has: input.size };
-  if (input.color) where.colors = { has: input.color };
-  if (input.rating) where.reviews = { some: { rating: { gte: input.rating } } };
-  if (input.inStock) where.stock = { gt: 0 };
-  if (input.tag === "festival_sale") where.isFestivalSale = true;
-  else if (input.tag === "year_round_sale") where.isYearRoundSale = true;
+  if (input.size) filters.push({ sizes: { has: input.size } });
+  if (input.color) filters.push({ colors: { has: input.color } });
+  if (input.rating) filters.push({ reviews: { some: { rating: { gte: input.rating } } } });
+  if (input.inStock) filters.push({ stock: { gt: 0 } });
+  if (input.tag === "festival_sale") filters.push({ isFestivalSale: true });
+  else if (input.tag === "year_round_sale") filters.push({ isYearRoundSale: true });
 
-  return where;
+  return { AND: filters };
 }
 
 async function queryPublicSearch(input: PublicSearchQueryInput) {
@@ -341,7 +356,6 @@ async function queryPublicSearch(input: PublicSearchQueryInput) {
     prisma.vendor.findMany({
       where: {
         ...publicVendorVisibilityFilter,
-        isPartnered: true,
         OR: [
           { shopName: { contains: input.q, mode: "insensitive" } },
           { category: { contains: input.q, mode: "insensitive" } },
@@ -379,12 +393,46 @@ async function queryPublicSearch(input: PublicSearchQueryInput) {
   };
 }
 
+const getPublicSearchVocabulary = unstable_cache(
+  async () => {
+    const products = await prisma.product.findMany({
+      where: publicProductVisibilityFilter,
+      orderBy: [{ totalSold: "desc" }, { createdAt: "desc" }],
+      take: 300,
+      select: {
+        name: true,
+        category: true,
+        tags: true,
+        vendor: { select: { shopName: true } },
+      },
+    });
+
+    return buildSearchVocabulary(
+      products.map((product) => ({
+        name: product.name,
+        category: product.category,
+        tags: product.tags,
+        vendorName: product.vendor.shopName,
+      })),
+    );
+  },
+  ["public-search-vocabulary"],
+  {
+    revalidate: PUBLIC_SEARCH_REVALIDATE_SECONDS,
+    tags: ["public-search", "public-products"],
+  },
+);
+
+export async function resolvePublicSearchCorrection(query: string) {
+  const vocabulary = await getPublicSearchVocabulary();
+  return correctCatalogSearchQuery(query, vocabulary);
+}
+
 async function queryPublicVendors(input: PublicVendorQueryInput) {
   await expireExpiredPartnerships();
 
   const where: Prisma.VendorWhereInput = {
     ...publicVendorVisibilityFilter,
-    isPartnered: true,
   };
 
   const [vendors, total] = await Promise.all([

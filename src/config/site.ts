@@ -9,9 +9,9 @@ export const siteConfig = {
   description:
     "Shop men's, women's, kids', ethnic, sportswear, footwear, and accessories from trusted fashion stores across Nepal on FitBazar.",
   url: baseUrl,
-  icon: "/fitbazar-icon-20260527.png",
-  appleIcon: "/apple-touch-icon.png",
-  favicon: "/fitbazar-favicon-20260527.ico",
+  icon: "/fitbazar-icon-20260626.png",
+  appleIcon: "/fitbazar-apple-icon-20260626.png",
+  favicon: "/fitbazar-favicon-20260626.ico",
   ogImage: "/search-preview-image",
   locale: "en_NP",
   keywords: [

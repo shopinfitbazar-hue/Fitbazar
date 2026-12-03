@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import iconAsset from "../assets/icon.png";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { Ionicons } from "@expo/vector-icons";
+import Constants from "expo-constants";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { API_BASE_URL } from "@/api/client";
+import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
 import { useAuthStore } from "@/state/auth";
@@ -11,27 +14,53 @@ import { colors, radius, spacing } from "@/styles/theme";
 
 WebBrowser.maybeCompleteAuthSession();
 
+const extra = Constants.expoConfig?.extra as { googleWebClientId?: string } | undefined;
+const googleWebClientId = extra?.googleWebClientId?.trim() || "";
+const googleMobileCallbackUrl = `${API_BASE_URL}/api/mobile/v1/auth/google/oauth-callback`;
+const googleReturnUrl = "fitbazar://auth/google";
+
+function createGoogleState() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+}
+
+function buildGoogleAuthUrl(state: string) {
+  const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  url.searchParams.set("client_id", googleWebClientId);
+  url.searchParams.set("redirect_uri", googleMobileCallbackUrl);
+  url.searchParams.set("response_type", "code");
+  url.searchParams.set("scope", "openid email profile");
+  url.searchParams.set("prompt", "select_account");
+  url.searchParams.set("state", state);
+  return url.toString();
+}
+
 function GoogleSignInButton() {
   const loginWithGoogleCode = useAuthStore((state) => state.loginWithGoogleCode);
   const isLoading = useAuthStore((state) => state.isLoading);
+  const showFeedback = useFeedback();
 
   async function signIn() {
     try {
-      const callbackPath = "/api/mobile/v1/auth/google/bridge";
-      const authUrl = `${API_BASE_URL}/login?callbackUrl=${encodeURIComponent(callbackPath)}`;
-      const result = await WebBrowser.openAuthSessionAsync(authUrl, "fitbazar://auth/google");
+      if (!googleWebClientId) {
+        throw new Error("Google sign-in is being configured. Please use email login for now.");
+      }
+
+      const state = createGoogleState();
+      const result = await WebBrowser.openAuthSessionAsync(buildGoogleAuthUrl(state), googleReturnUrl);
       if (result.type !== "success") return;
 
       const callback = new URL(result.url);
       const error = callback.searchParams.get("error");
       const code = callback.searchParams.get("code");
+      const returnedState = callback.searchParams.get("state");
       if (error) throw new Error(error);
+      if (returnedState !== state) throw new Error("Google sign-in could not be verified. Please try again.");
       if (!code) throw new Error("Google did not return an authorization code.");
 
       await loginWithGoogleCode(code);
       router.replace("/");
     } catch (error) {
-      Alert.alert("Google sign-in failed", error instanceof Error ? error.message : "Please try again.");
+      showFeedback(error instanceof Error ? error.message : "Google sign-in failed. Please try again.", "error");
     }
   }
 
@@ -64,7 +93,7 @@ export default function LoginScreen() {
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.keyboard}>
       <Screen contentStyle={styles.screen}>
         <View style={styles.brand}>
-          <Image source={require("../assets/icon.png")} style={styles.brandMark} />
+          <Image alt="FitBazar logo" source={iconAsset} style={styles.brandMark} />
           <Text style={styles.logo}>FIT BAZAR</Text>
           <Text style={styles.subtitle}>Premium Style. Trusted Quality. Delivered to Nepal.</Text>
         </View>
@@ -92,6 +121,9 @@ export default function LoginScreen() {
             style={styles.input}
             value={password}
           />
+          <Pressable accessibilityRole="button" onPress={() => router.push("/forgot-password")} style={styles.forgotLink}>
+            <Text style={styles.forgotText}>Forgot password?</Text>
+          </Pressable>
 
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
@@ -166,6 +198,8 @@ const styles = StyleSheet.create({
     color: colors.danger,
     fontWeight: "700",
   },
+  forgotLink: { minHeight: 30, alignSelf: "flex-end", justifyContent: "center" },
+  forgotText: { color: colors.goldDark, fontSize: 13, fontWeight: "800" },
   dividerRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   divider: { flex: 1, height: 1, backgroundColor: colors.line },
   dividerText: { color: colors.inkMuted, fontSize: 12 },

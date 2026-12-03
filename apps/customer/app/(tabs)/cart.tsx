@@ -1,32 +1,94 @@
 import { useMemo } from "react";
-import { Alert, Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
+import { CartSavingsNudge } from "@/components/CartSavingsNudge";
 import { EmptyState } from "@/components/EmptyState";
+import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
 import { useAuthStore } from "@/state/auth";
 import { colors, radius, spacing } from "@/styles/theme";
 import { money } from "@/utils/format";
 import { IMAGE_PLACEHOLDER, optimizedImageUrl } from "@/utils/image";
+import { cartItemCount, type MobileCartData, removeCartItem, updateCartItemQuantity, upsertCartItem } from "@/utils/cart";
 
 export default function CartScreen() {
   const user = useAuthStore((state) => state.user);
   const queryClient = useQueryClient();
-  const cart = useQuery({ queryKey: ["mobile-cart"], queryFn: () => api.mobileCart(), enabled: Boolean(user) });
-  const items = cart.data?.items ?? [];
+  const showFeedback = useFeedback();
+  const cart = useQuery({
+    queryKey: ["mobile-cart"],
+    queryFn: () => api.mobileCart(),
+    enabled: Boolean(user),
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+  const items = useMemo(() => cart.data?.items ?? [], [cart.data?.items]);
+  const itemCount = cartItemCount(cart.data);
   const subtotal = useMemo(() => items.reduce((sum, item) => sum + item.price * item.quantity, 0), [items]);
+  const savings = useQuery({
+    queryKey: ["mobile-savings-nudge", "cart", itemCount, subtotal],
+    queryFn: () => api.mobileSavingsNudge(),
+    enabled: Boolean(user),
+    staleTime: 30_000,
+  });
 
   const updateItem = useMutation({
     mutationFn: async ({ id, quantity }: { id: string; quantity: number }) => {
-      if (quantity < 1) await api.removeMobileCartItem(id);
-      else await api.updateMobileCartItem(id, quantity);
+      if (quantity < 1) {
+        await api.removeMobileCartItem(id);
+        return { id, removed: true as const };
+      }
+      const response = await api.updateMobileCartItem(id, quantity);
+      return { id, removed: false as const, item: response.item };
     },
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["mobile-cart"] }),
-    onError: (error) => Alert.alert("Cart update failed", error instanceof Error ? error.message : "Please try again."),
+    onMutate: async ({ id, quantity }) => {
+      await queryClient.cancelQueries({ queryKey: ["mobile-cart"] });
+      const previous = queryClient.getQueryData<MobileCartData>(["mobile-cart"]);
+      queryClient.setQueryData<MobileCartData>(["mobile-cart"], (current) => updateCartItemQuantity(current, id, quantity));
+      return { previous };
+    },
+    onSuccess: (result) => {
+      if (!result.removed) {
+        queryClient.setQueryData<MobileCartData>(["mobile-cart"], (current) => upsertCartItem(current, result.item));
+      }
+    },
+    onError: (error, _variables, context) => {
+      queryClient.setQueryData(["mobile-cart"], context?.previous);
+      showFeedback(error instanceof Error ? error.message : "Cart update failed.", "error");
+    },
+    onSettled: () => void Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["mobile-cart"] }),
+      queryClient.invalidateQueries({ queryKey: ["mobile-savings-nudge"] }),
+    ]),
+  });
+  const saveForLater = useMutation({
+    mutationFn: async ({ id, productId }: { id: string; productId: string }) => {
+      await api.addMobileWishlistItem({ productId });
+      await api.removeMobileCartItem(id);
+    },
+    onMutate: async ({ id }) => {
+      await queryClient.cancelQueries({ queryKey: ["mobile-cart"] });
+      const previous = queryClient.getQueryData<MobileCartData>(["mobile-cart"]);
+      queryClient.setQueryData<MobileCartData>(["mobile-cart"], (current) => removeCartItem(current, id));
+      return { previous };
+    },
+    onSuccess: async () => {
+      showFeedback("Saved to your wishlist.", "success");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["mobile-cart"] }),
+        queryClient.invalidateQueries({ queryKey: ["mobile-wishlist"] }),
+        queryClient.invalidateQueries({ queryKey: ["mobile-savings-nudge"] }),
+      ]);
+    },
+    onError: (error, _variables, context) => {
+      queryClient.setQueryData(["mobile-cart"], context?.previous);
+      showFeedback(error instanceof Error ? error.message : "Could not save this item.", "error");
+    },
   });
 
   if (!user) {
@@ -35,10 +97,10 @@ export default function CartScreen() {
 
   return (
     <Screen contentStyle={styles.screen}>
-      <View style={styles.header}><Text style={styles.title}>Shopping Cart</Text><Text style={styles.count}>{items.length} items</Text></View>
+      <View style={styles.header}><Text style={styles.title}>Shopping Cart</Text><Text style={styles.count}>{itemCount} {itemCount === 1 ? "item" : "items"}</Text></View>
       {items.length ? <View style={styles.list}>{items.map((item) => (
         <View key={item.id} style={styles.item}>
-          {item.image ? <Image cachePolicy="memory-disk" contentFit="cover" placeholder={{ blurhash: IMAGE_PLACEHOLDER }} source={optimizedImageUrl(item.image, 220)} style={styles.itemImage} transition={100} /> : <View style={styles.itemImage} />}
+          {item.image ? <Image alt={item.name} cachePolicy="memory-disk" contentFit="cover" placeholder={{ blurhash: IMAGE_PLACEHOLDER }} source={optimizedImageUrl(item.image, 220)} style={styles.itemImage} transition={100} /> : <View style={styles.itemImage} />}
           <View style={styles.itemBody}>
             <Text style={styles.itemName} numberOfLines={2}>{item.name}</Text>
             <Text style={styles.itemMeta}>{[item.size, item.color].filter(Boolean).join(" | ") || item.vendorName}</Text>
@@ -50,9 +112,20 @@ export default function CartScreen() {
                 <Pressable accessibilityLabel="Increase quantity" accessibilityRole="button" disabled={updateItem.isPending} onPress={() => updateItem.mutate({ id: item.id, quantity: item.quantity + 1 })} style={styles.quantityButton}><Ionicons name="add" size={16} color={colors.ink} /></Pressable>
               </View>
             </View>
+            <Pressable accessibilityRole="button" disabled={saveForLater.isPending} onPress={() => saveForLater.mutate({ id: item.id, productId: item.productId })} style={styles.saveButton}>
+              <Ionicons name="heart-outline" size={15} color={colors.goldDark} />
+              <Text style={styles.saveText}>Save for later</Text>
+            </Pressable>
           </View>
         </View>
       ))}</View> : <EmptyState title={cart.isLoading ? "Loading cart" : "Your cart is empty"} message="Add products from the marketplace to begin checkout." />}
+
+      {items.length ? (
+        <CartSavingsNudge
+          loading={savings.isLoading && Boolean(user)}
+          nudge={savings.data?.nudge}
+        />
+      ) : null}
 
       {items.length ? <View style={styles.summary}>
         <View style={styles.row}><Text style={styles.label}>Subtotal</Text><Text style={styles.value}>{money(subtotal)}</Text></View>
@@ -82,6 +155,8 @@ const styles = StyleSheet.create({
   quantityControl: { height: 34, flexDirection: "row", alignItems: "center", overflow: "hidden", borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm },
   quantityButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
   quantityText: { minWidth: 24, color: colors.ink, fontWeight: "900", textAlign: "center" },
+  saveButton: { minHeight: 30, flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: spacing.xs },
+  saveText: { color: colors.goldDark, fontSize: 12, fontWeight: "800" },
   summary: { gap: spacing.md, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.lg },
   row: { flexDirection: "row", justifyContent: "space-between" },
   label: { color: colors.inkMuted },

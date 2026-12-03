@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "959078189057",
+    "project_id": "fitbazar-customer-app",
+    "storage_bucket": "fitbazar-customer-app.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:959078189057:android:ca2cc7e95e475645de1800",
+        "android_client_info": {
+          "package_name": "com.fitbazar.customer"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDyiSkTBZUgxICAaDw1uEULKTcA-JyJOjg"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

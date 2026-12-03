@@ -33,6 +33,9 @@ export async function GET() {
         slug: true,
         logo: true,
         banner: true,
+        whatsapp: true,
+        instagram: true,
+        tiktok: true,
         description: true,
         category: true,
         phone: true,
@@ -74,11 +77,24 @@ export async function PUT(request: Request) {
       category?: string;
       logo?: string;
       banner?: string;
+      whatsapp?: string;
+      tiktok?: string;
+      instagram?: string;
       phone?: string;
       panNumber?: string;
       bankAccount?: string;
     };
 
+    const social: Partial<Record<"whatsapp" | "instagram" | "tiktok", string | null>> = {};
+    for (const field of ["whatsapp", "instagram", "tiktok"] as const) {
+      const value = body[field];
+      if (value === undefined) continue;
+      if (typeof value !== "string") return NextResponse.json({ error: "Invalid social contact." }, { status: 400 });
+      const normalized = field === "whatsapp" ? value.replace(/[+ ()-]/g, "") : value.trim().replace(/^@/, "");
+      const pattern = field === "whatsapp" ? /^[1-9]\d{7,14}$/ : /^[a-zA-Z0-9._]{1,24}$/;
+      if (normalized && !pattern.test(normalized)) return NextResponse.json({ error: "Check your " + field + " contact." }, { status: 400 });
+      social[field] = normalized || null;
+    }
     const shopName = body.shopName?.trim();
     if (!shopName) {
       return NextResponse.json({ error: "Shop name is required." }, { status: 400 });
@@ -96,6 +112,7 @@ export async function PUT(request: Request) {
         where: { id: vendor.id },
         data: {
           shopName,
+          ...social,
           description: body.description?.trim() || "",
           category: body.category?.trim() || "",
           logo: body.logo?.trim() || null,

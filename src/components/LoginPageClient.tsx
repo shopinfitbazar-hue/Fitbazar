@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { signIn, useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -15,6 +15,8 @@ function LoginPageContent({ googleEnabled }: { googleEnabled: boolean }) {
   const { data: session, update } = useSession();
   const { t } = useLanguage();
   const callbackUrl = normalizeAuthCallbackPath(searchParams?.get("callbackUrl") ?? null);
+  const mobileGoogle = searchParams?.get("mobileGoogle") === "1";
+  const mobileGoogleStarted = useRef(false);
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
@@ -24,11 +26,21 @@ function LoginPageContent({ googleEnabled }: { googleEnabled: boolean }) {
   });
 
   useEffect(() => {
-    if (session?.user) {
+    if (session?.user && !mobileGoogle) {
       const path = resolvePostLoginPath(callbackUrl, session.user.role);
       router.replace(path);
     }
-  }, [session, callbackUrl, router]);
+  }, [session, callbackUrl, mobileGoogle, router]);
+
+  useEffect(() => {
+    if (!mobileGoogle || !googleEnabled || mobileGoogleStarted.current) return;
+    mobileGoogleStarted.current = true;
+    setIsLoading(true);
+    void signIn("google", { callbackUrl }, { prompt: "select_account" }).catch(() => {
+      setIsLoading(false);
+      setError(t("unable_signin"));
+    });
+  }, [callbackUrl, googleEnabled, mobileGoogle, t]);
 
   useEffect(() => {
     const errorParam = searchParams?.get("error");
@@ -91,7 +103,7 @@ function LoginPageContent({ googleEnabled }: { googleEnabled: boolean }) {
     }
 
     try {
-      await signIn("google", { callbackUrl });
+      await signIn("google", { callbackUrl }, mobileGoogle ? { prompt: "select_account" } : undefined);
     } catch {
       setError(t("unable_signin"));
     }

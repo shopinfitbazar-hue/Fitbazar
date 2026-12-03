@@ -1,6 +1,15 @@
 import { create } from "zustand";
 import type { MobileAuthResponse, MobileSessionUser } from "@fitbazar/shared-types";
-import { api, clearTokens, getDeviceId, readAccessToken, readRefreshToken, writeTokens } from "@/api/client";
+import {
+  api,
+  clearTokens,
+  getDeviceId,
+  readAccessToken,
+  readRefreshToken,
+  readStoredUser,
+  writeStoredUser,
+  writeTokens,
+} from "@/api/client";
 
 type AuthState = {
   user: MobileSessionUser | null;
@@ -22,10 +31,19 @@ function errorMessage(error: unknown) {
 }
 
 async function storeSession(response: MobileAuthResponse) {
-  await writeTokens({
-    accessToken: response.accessToken,
-    refreshToken: response.refreshToken,
-  });
+  await Promise.all([
+    writeTokens({
+      accessToken: response.accessToken,
+      refreshToken: response.refreshToken,
+    }),
+    writeStoredUser(response.user),
+  ]);
+}
+
+function isRejectedSession(error: unknown) {
+  if (!error || typeof error !== "object" || !("status" in error)) return false;
+  const status = Number((error as { status?: unknown }).status);
+  return status === 401 || status === 403;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -40,18 +58,26 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (get().isHydrated) return;
 
     set({ isLoading: true, error: null });
-    const accessToken = await readAccessToken();
-    const refreshToken = await readRefreshToken();
+    const [accessToken, refreshToken, storedUser] = await Promise.all([
+      readAccessToken(),
+      readRefreshToken(),
+      readStoredUser(),
+    ]);
 
-    try {
-      if (accessToken) {
+    if (accessToken) {
+      try {
         const response = await api.get<{ user: MobileSessionUser }>("/api/mobile/v1/auth/me", { accessToken });
+        await writeStoredUser(response.user);
         set({ user: response.user, accessToken, refreshToken, isHydrated: true, isLoading: false });
         return;
+      } catch {
+        // Access tokens are intentionally short lived. A refresh token gets the next chance.
       }
+    }
 
-      if (refreshToken) {
-        const refreshed = await api.mobileRefresh({ refreshToken, deviceId: getDeviceId() });
+    if (refreshToken) {
+      try {
+        const refreshed = await api.mobileRefresh({ refreshToken, deviceId: await getDeviceId() });
         await storeSession(refreshed);
         set({
           user: refreshed.user,
@@ -61,11 +87,21 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isLoading: false,
         });
         return;
+      } catch (error) {
+        if (isRejectedSession(error)) {
+          await clearTokens();
+          set({ user: null, accessToken: null, refreshToken: null, isHydrated: true, isLoading: false });
+          return;
+        }
       }
-    } catch {
-      await clearTokens();
     }
 
+    if (storedUser && (accessToken || refreshToken)) {
+      set({ user: storedUser, accessToken, refreshToken, isHydrated: true, isLoading: false });
+      return;
+    }
+
+    await clearTokens();
     set({ user: null, accessToken: null, refreshToken: null, isHydrated: true, isLoading: false });
   },
 
@@ -77,7 +113,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         email,
         password,
         app: "CUSTOMER_APP",
-        deviceId: getDeviceId(),
+        deviceId: await getDeviceId(),
       });
       await storeSession(response);
       set({
@@ -96,7 +132,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   async register(input) {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.mobileRegister({ ...input, deviceId: getDeviceId() });
+      const response = await api.mobileRegister({ ...input, deviceId: await getDeviceId() });
       await storeSession(response);
       set({
         user: response.user,
@@ -114,7 +150,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   async loginWithGoogle(idToken) {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.mobileGoogleSignIn({ idToken, deviceId: getDeviceId() });
+      const response = await api.mobileGoogleSignIn({ idToken, deviceId: await getDeviceId() });
       await storeSession(response);
       set({
         user: response.user,
@@ -132,7 +168,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   async loginWithGoogleCode(code) {
     set({ isLoading: true, error: null });
     try {
-      const response = await api.mobileGoogleExchange({ code, deviceId: getDeviceId() });
+      const response = await api.mobileGoogleExchange({ code, deviceId: await getDeviceId() });
       await storeSession(response);
       set({
         user: response.user,
@@ -154,7 +190,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       await api.post("/api/mobile/v1/auth/logout", { refreshToken }, { accessToken });
     } catch {
-      undefined;
+      // Logout must clear local credentials even if the network is unavailable.
     }
 
     await clearTokens();

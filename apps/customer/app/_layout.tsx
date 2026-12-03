@@ -51,16 +51,20 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="login" options={{ title: "FitBazar Login", presentation: "modal" }} />
             <Stack.Screen name="signup" options={{ title: "Create Account", presentation: "modal" }} />
+            <Stack.Screen name="forgot-password" options={{ title: "Reset Password", presentation: "modal" }} />
+            <Stack.Screen name="auth/google" options={{ headerShown: false }} />
             <Stack.Screen name="product/[slug]" options={{ title: "Product Details" }} />
             <Stack.Screen name="checkout" options={{ title: "Checkout" }} />
             <Stack.Screen name="orders" options={{ title: "My Orders" }} />
             <Stack.Screen name="notifications" options={{ title: "Notifications" }} />
             <Stack.Screen name="account" options={{ title: "Personal Details" }} />
+            <Stack.Screen name="settings" options={{ title: "Settings" }} />
             <Stack.Screen name="addresses" options={{ title: "Saved Addresses" }} />
             <Stack.Screen name="coupons" options={{ title: "Coupons" }} />
             <Stack.Screen name="referrals" options={{ title: "Refer a Friend" }} />
             <Stack.Screen name="support" options={{ title: "Customer Support" }} />
             <Stack.Screen name="recently-viewed" options={{ title: "Recently Viewed" }} />
+            <Stack.Screen name="style-reel" options={{ headerShown: false }} />
             <Stack.Screen name="order-success" options={{ headerShown: false }} />
           </Stack>
         </AppProviders>

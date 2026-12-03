@@ -24,9 +24,15 @@ const ToastContext = createContext<ToastContextType>({
 });
 
 const toastStyles: Record<ToastType, string> = {
-  success: "border-l-[4px] border-success",
-  error: "border-l-[4px] border-fb-pink",
-  info: "border-l-[4px] border-fb-orange",
+  success: "border-success/30",
+  error: "border-fb-pink/30",
+  info: "border-fb-orange/30",
+};
+
+const toastIconStyles: Record<ToastType, string> = {
+  success: "bg-success text-white",
+  error: "bg-fb-pink text-white",
+  info: "bg-fb-orange text-white",
 };
 
 const toastIcons = {
@@ -57,21 +63,24 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
       {children}
-      <div className="fixed inset-x-0 bottom-[84px] z-[1200] flex flex-col items-center gap-3 px-4 md:bottom-6">
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-[84px] z-[1200] flex flex-col items-center gap-3 px-4 md:bottom-6">
         {toasts.map((toast) => {
           const Icon = toastIcons[toast.type];
 
           return (
-            <button
+            <div
               key={toast.id}
-              type="button"
-              onClick={() => removeToast(toast.id)}
-              className={`flex w-full max-w-[440px] items-center gap-3 rounded-[8px] bg-card px-4 py-3 text-left shadow-[var(--shadow-md)] ${toastStyles[toast.type]}`}
+              role={toast.type === "error" ? "alert" : "status"}
+              className={`pointer-events-auto flex min-h-14 w-full max-w-[440px] items-center gap-3 rounded-[8px] border bg-card/95 px-3 py-3 text-left shadow-[0_18px_48px_rgba(16,24,39,0.18)] backdrop-blur-xl ${toastStyles[toast.type]}`}
             >
-              <Icon className="h-4 w-4 shrink-0 text-text-secondary" />
+              <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${toastIconStyles[toast.type]}`}>
+                <Icon className="h-4 w-4" />
+              </span>
               <span className="flex-1 text-[14px] font-medium text-text-primary">{toast.message}</span>
-              <X className="h-4 w-4 shrink-0 text-text-muted" />
-            </button>
+              <button type="button" onClick={() => removeToast(toast.id)} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-black/5 hover:text-text-primary" aria-label="Dismiss message">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
           );
         })}
       </div>

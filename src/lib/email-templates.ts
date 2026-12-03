@@ -1,3 +1,11 @@
+const EMAIL_NAVY = "#101827";
+const EMAIL_NAVY_SOFT = "#172235";
+const EMAIL_GOLD = "#B98745";
+const EMAIL_BG = "#F6F7F9";
+const EMAIL_LINE = "#E1E5EA";
+const EMAIL_TEXT = "#101827";
+const EMAIL_MUTED = "#536071";
+
 function renderShell(title: string, intro: string, ctaLabel: string, ctaUrl: string, footerNote: string) {
   return `<!DOCTYPE html>
 <html>
@@ -5,43 +13,43 @@ function renderShell(title: string, intro: string, ctaLabel: string, ctaUrl: str
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 </head>
-<body style="margin:0;padding:0;background:#f4f4f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:24px 0;">
+<body style="margin:0;padding:0;background:${EMAIL_BG};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${EMAIL_BG};padding:24px 0;">
     <tr>
       <td align="center">
         <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="max-width:560px;width:100%;">
           <tr>
-            <td style="padding:20px 24px;background:#ff3f6c;border-radius:12px 12px 0 0;">
+            <td style="padding:20px 24px;background:${EMAIL_NAVY};border-radius:12px 12px 0 0;border-bottom:3px solid ${EMAIL_GOLD};">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td style="font-size:22px;font-weight:800;color:#ffffff;letter-spacing:-0.5px;">Fit Bazar</td>
-                  <td align="right" style="font-size:11px;color:rgba(255,255,255,0.75);font-weight:500;">Nepal&#8217;s Fashion Store</td>
+                  <td align="right" style="font-size:11px;color:${EMAIL_GOLD};font-weight:700;">Premium Style. Delivered to Nepal.</td>
                 </tr>
               </table>
             </td>
           </tr>
           <tr>
-            <td style="padding:32px 24px;background:#ffffff;border-left:1px solid #eaeaec;border-right:1px solid #eaeaec;">
-              <h2 style="margin:0 0 16px;font-size:22px;color:#282c3f;font-weight:700;">${title}</h2>
-              <p style="margin:0 0 24px;font-size:15px;line-height:1.7;color:#535766;">${intro}</p>
+            <td style="padding:32px 24px;background:#ffffff;border-left:1px solid ${EMAIL_LINE};border-right:1px solid ${EMAIL_LINE};">
+              <h2 style="margin:0 0 16px;font-size:22px;color:${EMAIL_TEXT};font-weight:800;">${title}</h2>
+              <p style="margin:0 0 24px;font-size:15px;line-height:1.7;color:${EMAIL_MUTED};">${intro}</p>
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td align="center">
-                    <a href="${ctaUrl}" style="display:inline-block;padding:14px 28px;background:#ff3f6c;color:#ffffff;text-decoration:none;border-radius:8px;font-size:15px;font-weight:600;">
+                    <a href="${ctaUrl}" style="display:inline-block;padding:14px 28px;background:${EMAIL_NAVY};color:#ffffff;text-decoration:none;border-radius:8px;border:1px solid ${EMAIL_GOLD};font-size:15px;font-weight:700;">
                       ${ctaLabel}
                     </a>
                   </td>
                 </tr>
               </table>
-              <p style="margin:24px 0 8px;font-size:13px;color:#94969f;">If the button above does not work, copy and paste this link into your browser:</p>
-              <p style="margin:0 0 24px;font-size:13px;word-break:break-all;color:#535766;">${ctaUrl}</p>
-              <hr style="border:none;border-top:1px solid #eaeaec;margin:24px 0;">
-              <p style="margin:0;font-size:13px;line-height:1.6;color:#94969f;">${footerNote}</p>
+              <p style="margin:24px 0 8px;font-size:13px;color:${EMAIL_MUTED};">If the button above does not work, copy and paste this link into your browser:</p>
+              <p style="margin:0 0 24px;font-size:13px;word-break:break-all;color:${EMAIL_MUTED};">${ctaUrl}</p>
+              <hr style="border:none;border-top:1px solid ${EMAIL_LINE};margin:24px 0;">
+              <p style="margin:0;font-size:13px;line-height:1.6;color:${EMAIL_MUTED};">${footerNote}</p>
             </td>
           </tr>
           <tr>
-            <td style="padding:16px 24px;background:#fafafa;border-radius:0 0 12px 12px;border:1px solid #eaeaec;border-top:none;">
-              <p style="margin:0;font-size:12px;color:#94969f;">&copy; ${new Date().getFullYear()} Fit Bazar. All rights reserved.</p>
+            <td style="padding:16px 24px;background:${EMAIL_NAVY_SOFT};border-radius:0 0 12px 12px;border:1px solid ${EMAIL_NAVY_SOFT};border-top:none;">
+              <p style="margin:0;font-size:12px;color:${EMAIL_GOLD};">&copy; ${new Date().getFullYear()} Fit Bazar. All rights reserved.</p>
             </td>
           </tr>
         </table>
@@ -89,6 +97,19 @@ export function renderOrderPlacedEmail(name: string, orderNumber: string, orderU
     "View Order",
     orderUrl,
     "Thank you for shopping with Fit Bazar.",
+  );
+}
+
+export function renderAdminBroadcastEmail(input: { name?: string | null; title: string; message: string; actionUrl: string }) {
+  const safeName = escapeHtml(input.name || "there");
+  const safeMessage = escapeHtml(input.message).replace(/\n/g, "<br />");
+
+  return renderShell(
+    escapeHtml(input.title),
+    `Hello ${safeName},<br /><br />${safeMessage}`,
+    "Open Fit Bazar",
+    input.actionUrl,
+    "This message was sent by Fit Bazar. You can also view your latest updates inside your Fit Bazar account notifications.",
   );
 }
 
@@ -157,27 +178,27 @@ function renderBillOrder(order: OrderBillEmailOrder) {
 
       return `
         <tr>
-          <td style="padding:14px 12px;border-bottom:1px solid #eaeaec;color:#282c3f;font-size:13px;font-weight:700;">${escapeHtml(item.name)}</td>
-          <td style="padding:14px 12px;border-bottom:1px solid #eaeaec;color:#535766;font-size:12px;">${escapeHtml(variant)}</td>
-          <td align="center" style="padding:14px 12px;border-bottom:1px solid #eaeaec;color:#282c3f;font-size:13px;font-weight:700;">${item.quantity}</td>
-          <td align="right" style="padding:14px 12px;border-bottom:1px solid #eaeaec;color:#535766;font-size:13px;">${formatBillMoney(item.price)}</td>
-          <td align="right" style="padding:14px 12px;border-bottom:1px solid #eaeaec;color:#282c3f;font-size:13px;font-weight:800;">${formatBillMoney(item.total)}</td>
+          <td style="padding:14px 12px;border-bottom:1px solid ${EMAIL_LINE};color:${EMAIL_TEXT};font-size:13px;font-weight:700;">${escapeHtml(item.name)}</td>
+          <td style="padding:14px 12px;border-bottom:1px solid ${EMAIL_LINE};color:${EMAIL_MUTED};font-size:12px;">${escapeHtml(variant)}</td>
+          <td align="center" style="padding:14px 12px;border-bottom:1px solid ${EMAIL_LINE};color:${EMAIL_TEXT};font-size:13px;font-weight:700;">${item.quantity}</td>
+          <td align="right" style="padding:14px 12px;border-bottom:1px solid ${EMAIL_LINE};color:${EMAIL_MUTED};font-size:13px;">${formatBillMoney(item.price)}</td>
+          <td align="right" style="padding:14px 12px;border-bottom:1px solid ${EMAIL_LINE};color:${EMAIL_TEXT};font-size:13px;font-weight:800;">${formatBillMoney(item.total)}</td>
         </tr>`;
     })
     .join("");
 
   return `
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;border:1px solid #eaeaec;border-radius:12px;overflow:hidden;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:20px;border:1px solid ${EMAIL_LINE};border-radius:12px;overflow:hidden;">
       <tr>
         <td style="padding:18px 18px 8px;background:#ffffff;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
             <tr>
               <td>
-                <div style="font-size:11px;color:#94969f;text-transform:uppercase;letter-spacing:1.2px;font-weight:800;">Official Bill</div>
-                <div style="margin-top:5px;font-size:18px;color:#282c3f;font-weight:800;">${escapeHtml(order.orderNumber)}</div>
+                <div style="font-size:11px;color:${EMAIL_MUTED};text-transform:uppercase;letter-spacing:1.2px;font-weight:800;">Official Bill</div>
+                <div style="margin-top:5px;font-size:18px;color:${EMAIL_TEXT};font-weight:800;">${escapeHtml(order.orderNumber)}</div>
               </td>
-              <td align="right" style="font-size:12px;color:#535766;line-height:1.7;">
-                <strong style="color:#282c3f;">${escapeHtml(order.vendorName)}</strong><br>
+              <td align="right" style="font-size:12px;color:${EMAIL_MUTED};line-height:1.7;">
+                <strong style="color:${EMAIL_TEXT};">${escapeHtml(order.vendorName)}</strong><br>
                 ${formatBillDate(order.createdAt)}<br>
                 ${escapeHtml(order.paymentMethod)}
               </td>
@@ -190,11 +211,11 @@ function renderBillOrder(order: OrderBillEmailOrder) {
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;">
             <thead>
               <tr>
-                <th align="left" style="padding:11px 12px;background:#f6f6f7;color:#535766;font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Item</th>
-                <th align="left" style="padding:11px 12px;background:#f6f6f7;color:#535766;font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Variant</th>
-                <th align="center" style="padding:11px 12px;background:#f6f6f7;color:#535766;font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Qty</th>
-                <th align="right" style="padding:11px 12px;background:#f6f6f7;color:#535766;font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Rate</th>
-                <th align="right" style="padding:11px 12px;background:#f6f6f7;color:#535766;font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Total</th>
+                <th align="left" style="padding:11px 12px;background:${EMAIL_BG};color:${EMAIL_MUTED};font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Item</th>
+                <th align="left" style="padding:11px 12px;background:${EMAIL_BG};color:${EMAIL_MUTED};font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Variant</th>
+                <th align="center" style="padding:11px 12px;background:${EMAIL_BG};color:${EMAIL_MUTED};font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Qty</th>
+                <th align="right" style="padding:11px 12px;background:${EMAIL_BG};color:${EMAIL_MUTED};font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Rate</th>
+                <th align="right" style="padding:11px 12px;background:${EMAIL_BG};color:${EMAIL_MUTED};font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">Total</th>
               </tr>
             </thead>
             <tbody>${rows}</tbody>
@@ -202,28 +223,28 @@ function renderBillOrder(order: OrderBillEmailOrder) {
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">
             <tr>
               <td width="52%"></td>
-              <td style="padding:4px 0;color:#535766;font-size:13px;">Subtotal</td>
-              <td align="right" style="padding:4px 0;color:#282c3f;font-size:13px;font-weight:700;">${formatBillMoney(order.subtotal)}</td>
+              <td style="padding:4px 0;color:${EMAIL_MUTED};font-size:13px;">Subtotal</td>
+              <td align="right" style="padding:4px 0;color:${EMAIL_TEXT};font-size:13px;font-weight:700;">${formatBillMoney(order.subtotal)}</td>
             </tr>
             <tr>
               <td></td>
-              <td style="padding:4px 0;color:#535766;font-size:13px;">Shipping</td>
-              <td align="right" style="padding:4px 0;color:#282c3f;font-size:13px;font-weight:700;">${formatBillMoney(order.shipping)}</td>
+              <td style="padding:4px 0;color:${EMAIL_MUTED};font-size:13px;">Shipping</td>
+              <td align="right" style="padding:4px 0;color:${EMAIL_TEXT};font-size:13px;font-weight:700;">${formatBillMoney(order.shipping)}</td>
             </tr>
             <tr>
               <td></td>
-              <td style="padding:4px 0;color:#535766;font-size:13px;">Discount</td>
+              <td style="padding:4px 0;color:${EMAIL_MUTED};font-size:13px;">Discount</td>
               <td align="right" style="padding:4px 0;color:#0b8a4b;font-size:13px;font-weight:700;">- ${formatBillMoney(order.discount)}</td>
             </tr>
             <tr>
               <td></td>
-              <td style="padding:4px 0;color:#535766;font-size:13px;">Tax</td>
-              <td align="right" style="padding:4px 0;color:#282c3f;font-size:13px;font-weight:700;">${formatBillMoney(order.tax)}</td>
+              <td style="padding:4px 0;color:${EMAIL_MUTED};font-size:13px;">Tax</td>
+              <td align="right" style="padding:4px 0;color:${EMAIL_TEXT};font-size:13px;font-weight:700;">${formatBillMoney(order.tax)}</td>
             </tr>
             <tr>
               <td></td>
-              <td style="padding:12px 0 0;border-top:1px solid #eaeaec;color:#282c3f;font-size:16px;font-weight:800;">Total</td>
-              <td align="right" style="padding:12px 0 0;border-top:1px solid #eaeaec;color:#282c3f;font-size:18px;font-weight:900;">${formatBillMoney(order.total)}</td>
+              <td style="padding:12px 0 0;border-top:1px solid ${EMAIL_LINE};color:${EMAIL_TEXT};font-size:16px;font-weight:800;">Total</td>
+              <td align="right" style="padding:12px 0 0;border-top:1px solid ${EMAIL_LINE};color:${EMAIL_TEXT};font-size:18px;font-weight:900;">${formatBillMoney(order.total)}</td>
             </tr>
           </table>
         </td>
@@ -240,78 +261,78 @@ export function renderOrderBillEmail(input: OrderBillEmailInput) {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 </head>
-<body style="margin:0;padding:0;background:#f4f4f4;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f4;padding:24px 0;">
+<body style="margin:0;padding:0;background:${EMAIL_BG};font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${EMAIL_BG};padding:24px 0;">
     <tr>
       <td align="center">
         <table role="presentation" width="680" cellpadding="0" cellspacing="0" style="max-width:680px;width:100%;">
           <tr>
-            <td style="padding:22px 24px;background:#ff3f6c;border-radius:14px 14px 0 0;">
+            <td style="padding:22px 24px;background:${EMAIL_NAVY};border-radius:14px 14px 0 0;border-bottom:3px solid ${EMAIL_GOLD};">
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
                 <tr>
                   <td style="font-size:24px;font-weight:900;color:#ffffff;letter-spacing:-0.5px;">Fit Bazar</td>
-                  <td align="right" style="font-size:12px;color:rgba(255,255,255,0.82);font-weight:700;">Official Bill</td>
+                  <td align="right" style="font-size:12px;color:${EMAIL_GOLD};font-weight:800;">Official Bill</td>
                 </tr>
               </table>
             </td>
           </tr>
           <tr>
-            <td style="padding:26px 24px;background:#ffffff;border-left:1px solid #eaeaec;border-right:1px solid #eaeaec;">
-              <h2 style="margin:0 0 10px;font-size:24px;color:#282c3f;font-weight:900;">Thank you for your order</h2>
-              <p style="margin:0 0 12px;font-size:15px;line-height:1.7;color:#535766;">Hello ${escapeHtml(input.customerName || "there")}, your Fit Bazar order has been placed successfully. Your official bill is included below for order number ${escapeHtml(orderNumbers)}.</p>
-              <p style="margin:0 0 20px;font-size:15px;line-height:1.7;color:#282c3f;font-weight:700;">तपाईंको किनमेलको लागि धन्यवाद। तपाईंलाई शुभ दिनको कामना।</p>
+            <td style="padding:26px 24px;background:#ffffff;border-left:1px solid ${EMAIL_LINE};border-right:1px solid ${EMAIL_LINE};">
+              <h2 style="margin:0 0 10px;font-size:24px;color:${EMAIL_TEXT};font-weight:900;">Thank you for your order</h2>
+              <p style="margin:0 0 12px;font-size:15px;line-height:1.7;color:${EMAIL_MUTED};">Hello ${escapeHtml(input.customerName || "there")}, your Fit Bazar order has been placed successfully. Your official bill is included below for order number ${escapeHtml(orderNumbers)}.</p>
+              <p style="margin:0 0 20px;font-size:15px;line-height:1.7;color:${EMAIL_TEXT};font-weight:700;">तपाईंको किनमेलको लागि धन्यवाद। तपाईंलाई शुभ दिनको कामना।</p>
 
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:18px;border:1px solid #eaeaec;border-radius:12px;background:#fafafa;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:18px;border:1px solid ${EMAIL_LINE};border-radius:12px;background:${EMAIL_BG};">
                 <tr>
                   <td style="padding:16px;">
-                    <div style="font-size:11px;color:#94969f;text-transform:uppercase;letter-spacing:1px;font-weight:800;">Bill To</div>
-                    <div style="margin-top:6px;font-size:14px;color:#282c3f;font-weight:800;">${escapeHtml(input.customerName || "Customer")}</div>
-                    <div style="margin-top:3px;font-size:13px;color:#535766;line-height:1.6;">${escapeHtml(input.customerEmail || "")}<br>${escapeHtml(input.deliveryAddress || "Address unavailable")}</div>
+                    <div style="font-size:11px;color:${EMAIL_MUTED};text-transform:uppercase;letter-spacing:1px;font-weight:800;">Bill To</div>
+                    <div style="margin-top:6px;font-size:14px;color:${EMAIL_TEXT};font-weight:800;">${escapeHtml(input.customerName || "Customer")}</div>
+                    <div style="margin-top:3px;font-size:13px;color:${EMAIL_MUTED};line-height:1.6;">${escapeHtml(input.customerEmail || "")}<br>${escapeHtml(input.deliveryAddress || "Address unavailable")}</div>
                   </td>
                   <td align="right" style="padding:16px;">
-                    <div style="font-size:11px;color:#94969f;text-transform:uppercase;letter-spacing:1px;font-weight:800;">Amount Due</div>
-                    <div style="margin-top:6px;font-size:26px;color:#282c3f;font-weight:900;">${formatBillMoney(input.total)}</div>
-                    <div style="margin-top:3px;font-size:12px;color:#94969f;">${input.orders.length} vendor bill${input.orders.length === 1 ? "" : "s"}</div>
+                    <div style="font-size:11px;color:${EMAIL_MUTED};text-transform:uppercase;letter-spacing:1px;font-weight:800;">Amount Due</div>
+                    <div style="margin-top:6px;font-size:26px;color:${EMAIL_TEXT};font-weight:900;">${formatBillMoney(input.total)}</div>
+                    <div style="margin-top:3px;font-size:12px;color:${EMAIL_MUTED};">${input.orders.length} vendor bill${input.orders.length === 1 ? "" : "s"}</div>
                   </td>
                 </tr>
               </table>
 
               ${input.orders.map(renderBillOrder).join("")}
 
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px;border:1px solid #eaeaec;border-radius:12px;background:#fafafa;">
+              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:22px;border:1px solid ${EMAIL_LINE};border-radius:12px;background:${EMAIL_BG};">
                 <tr>
-                  <td style="padding:16px;color:#535766;font-size:14px;">Grand Subtotal</td>
-                  <td align="right" style="padding:16px;color:#282c3f;font-size:14px;font-weight:800;">${formatBillMoney(input.subtotal)}</td>
+                  <td style="padding:16px;color:${EMAIL_MUTED};font-size:14px;">Grand Subtotal</td>
+                  <td align="right" style="padding:16px;color:${EMAIL_TEXT};font-size:14px;font-weight:800;">${formatBillMoney(input.subtotal)}</td>
                 </tr>
                 <tr>
-                  <td style="padding:0 16px 16px;color:#535766;font-size:14px;">Shipping</td>
-                  <td align="right" style="padding:0 16px 16px;color:#282c3f;font-size:14px;font-weight:800;">${formatBillMoney(input.shipping)}</td>
+                  <td style="padding:0 16px 16px;color:${EMAIL_MUTED};font-size:14px;">Shipping</td>
+                  <td align="right" style="padding:0 16px 16px;color:${EMAIL_TEXT};font-size:14px;font-weight:800;">${formatBillMoney(input.shipping)}</td>
                 </tr>
                 <tr>
-                  <td style="padding:0 16px 16px;color:#535766;font-size:14px;">Discount</td>
+                  <td style="padding:0 16px 16px;color:${EMAIL_MUTED};font-size:14px;">Discount</td>
                   <td align="right" style="padding:0 16px 16px;color:#0b8a4b;font-size:14px;font-weight:800;">- ${formatBillMoney(input.discount)}</td>
                 </tr>
                 <tr>
-                  <td style="padding:16px;border-top:1px solid #eaeaec;color:#282c3f;font-size:18px;font-weight:900;">Grand Total</td>
-                  <td align="right" style="padding:16px;border-top:1px solid #eaeaec;color:#282c3f;font-size:22px;font-weight:900;">${formatBillMoney(input.total)}</td>
+                  <td style="padding:16px;border-top:1px solid ${EMAIL_LINE};color:${EMAIL_TEXT};font-size:18px;font-weight:900;">Grand Total</td>
+                  <td align="right" style="padding:16px;border-top:1px solid ${EMAIL_LINE};color:${EMAIL_TEXT};font-size:22px;font-weight:900;">${formatBillMoney(input.total)}</td>
                 </tr>
               </table>
 
               <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:24px;">
                 <tr>
                   <td align="center">
-                    <a href="${escapeHtml(input.billUrl)}" style="display:inline-block;padding:14px 28px;background:#ff3f6c;color:#ffffff;text-decoration:none;border-radius:999px;font-size:15px;font-weight:800;">
+                    <a href="${escapeHtml(input.billUrl)}" style="display:inline-block;padding:14px 28px;background:${EMAIL_NAVY};color:#ffffff;text-decoration:none;border-radius:999px;border:1px solid ${EMAIL_GOLD};font-size:15px;font-weight:800;">
                       Open / Print Bill
                     </a>
                   </td>
                 </tr>
               </table>
-              <p style="margin:18px 0 0;font-size:12px;word-break:break-all;color:#94969f;">${escapeHtml(input.billUrl)}</p>
+              <p style="margin:18px 0 0;font-size:12px;word-break:break-all;color:${EMAIL_MUTED};">${escapeHtml(input.billUrl)}</p>
             </td>
           </tr>
           <tr>
-            <td style="padding:16px 24px;background:#fafafa;border-radius:0 0 14px 14px;border:1px solid #eaeaec;border-top:none;">
-              <p style="margin:0;font-size:12px;color:#94969f;">&copy; ${new Date().getFullYear()} Fit Bazar. Keep this email for your records.</p>
+            <td style="padding:16px 24px;background:${EMAIL_NAVY_SOFT};border-radius:0 0 14px 14px;border:1px solid ${EMAIL_NAVY_SOFT};border-top:none;">
+              <p style="margin:0;font-size:12px;color:${EMAIL_GOLD};">&copy; ${new Date().getFullYear()} Fit Bazar. Keep this email for your records.</p>
             </td>
           </tr>
         </table>

@@ -95,9 +95,11 @@ export type PublicProductQuery = {
   size?: string[];
   color?: string[];
   q?: string;
+  inStock?: boolean;
   limit?: number;
   page?: number;
   featured?: boolean;
+  version?: string;
 };
 
 export type PublicSearchQuery = Omit<PublicProductQuery, "featured" | "minDiscount"> & {
@@ -111,6 +113,19 @@ export type SearchResponse = ProductListResponse & {
     id: string;
     name: string;
   }>;
+  query?: string;
+  resolvedQuery?: string;
+  suggestions?: SearchSuggestionDto[];
+};
+
+export type SearchSuggestionDto = {
+  type: "product" | "category";
+  label: string;
+  query: string;
+  slug?: string;
+  image?: string | null;
+  price?: number;
+  meta?: string | null;
 };
 
 export type CartItemDto = {
@@ -169,6 +184,20 @@ export type CouponValidationDto = {
   discountAmount: number;
 };
 
+export type CartSavingsNudgeDto = {
+  subtotal: number;
+  itemCount: number;
+  headline: string;
+  message: string;
+  amountToAdd: number;
+  progressPct: number;
+  unlocked: boolean;
+  targetSubtotal?: number;
+  estimatedSavings?: number;
+  couponCode?: string;
+  discountPct?: number;
+};
+
 export type CheckoutItemInput = {
   productId: string;
   quantity: number;
@@ -216,6 +245,13 @@ export type OrderDto = {
   updatedAt: string | Date;
   items: OrderItemDto[];
   vendor?: PublicVendorSummary | null;
+  deliveryAssignment?: {
+    status: DeliveryAssignmentStatus;
+    pickupAt?: string | Date | null;
+    inTransitAt?: string | Date | null;
+    deliveredAt?: string | Date | null;
+    failedAt?: string | Date | null;
+  } | null;
 };
 
 export type VendorOrderDto = OrderDto & {
@@ -324,6 +360,42 @@ export type WishlistItemDto = {
   id: string;
   createdAt: string | Date;
   product: PublicProductSummary;
+};
+
+export type StorefrontBannerDto = {
+  id: string;
+  imageUrl: string;
+  title?: string | null;
+  linkUrl?: string | null;
+};
+
+export type MobileStorefrontDto = {
+  catalogVersion: string;
+  banners: StorefrontBannerDto[];
+  settings: {
+    announcementBar?: string | null;
+    announcementActive: boolean;
+    heroEyebrow: string;
+    heroTitle: string;
+    heroSubtitle: string;
+    heroPrimaryLabel: string;
+    heroPrimaryHref: string;
+    minFreeDelivery: number;
+  };
+};
+
+export type PaymentMethodAvailability = Record<SupportedPaymentMethod, boolean>;
+
+export type PaymentInitiationResponse = {
+  success: true;
+  paymentMethod: SupportedPaymentMethod;
+  mode: "completed" | "redirect" | "form_post";
+  orders?: OrderDto[];
+  redirectUrl?: string;
+  launchUrl?: string;
+  formAction?: string;
+  formFields?: Record<string, string | number>;
+  reference?: string;
 };
 
 export type MobileSessionUser = {

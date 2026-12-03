@@ -1,18 +1,21 @@
-import { useEffect } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import iconAsset from "../../assets/icon.png";
+import { useEffect, useMemo, useState } from "react";
+import { InteractionManager, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
 import { useQuery } from "@tanstack/react-query";
-import { Ionicons } from "@expo/vector-icons";
+import Ionicons from "@expo/vector-icons/Ionicons";
 import type { PublicProductSummary } from "@fitbazar/shared-types";
 import { api } from "@/api/client";
 import { ProductCard } from "@/components/ProductCard";
 import { Screen } from "@/components/Screen";
 import { useRecentlyViewed } from "@/state/recentlyViewed";
+import { useAuthStore } from "@/state/auth";
 import { colors, radius, shadow, spacing } from "@/styles/theme";
+import { cartItemCount } from "@/utils/cart";
 import { IMAGE_PLACEHOLDER, optimizedImageUrl, prefetchImages } from "@/utils/image";
 
-const fallbackCategories = ["Men", "Women", "Watches", "Shoes", "Bags", "Accessories"];
+const fallbackCategories = ["Men", "Women", "Watches", "Shoes", "Bags", "Accessories"].map((name) => ({ id: name, name, image: null as string | null }));
 
 function normalizeCategory(value: string) {
   return value.toLowerCase().replace(/[^a-z]/g, "");
@@ -33,40 +36,125 @@ function ProductGrid({ products }: { products: PublicProductSummary[] }) {
 
 export default function HomeScreen() {
   const recentlyViewed = useRecentlyViewed((state) => state.products);
+  const user = useAuthStore((state) => state.user);
+  const [activeBanner, setActiveBanner] = useState(0);
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const storefront = useQuery({
+    queryKey: ["mobile-storefront"],
+    queryFn: () => api.mobileStorefront(),
+    refetchInterval: 60_000,
+    retry: false,
+  });
   const featured = useQuery({ queryKey: ["products", "featured"], queryFn: () => api.products({ featured: true, limit: 10 }) });
   const popular = useQuery({ queryKey: ["products", "popular"], queryFn: () => api.products({ sort: "popular", limit: 10 }) });
-  const categoryData = useQuery({ queryKey: ["categories"], queryFn: () => api.get<{ categories: Array<{ id: string; name: string }> }>("/api/categories") });
+  const flashSale = useQuery({ queryKey: ["products", "flash-sale"], queryFn: () => api.products({ minDiscount: 20, sort: "popular", limit: 8 }) });
+  const brands = useQuery({ queryKey: ["vendors", "top"], queryFn: () => api.vendors({ limit: 8 }) });
+  const categoryData = useQuery({ queryKey: ["categories"], queryFn: () => api.get<{ categories: Array<{ id: string; name: string; slug: string; image?: string | null }> }>("/api/categories") });
+  const cart = useQuery({ queryKey: ["mobile-cart"], queryFn: () => api.mobileCart(), enabled: Boolean(user), staleTime: 0 });
+  const notifications = useQuery({
+    queryKey: ["mobile-notifications"],
+    queryFn: () => api.mobileNotifications(),
+    enabled: Boolean(user),
+    refetchInterval: 60_000,
+  });
   const recommendedCategory = recentlyViewed[0]?.category;
   const recommended = useQuery({
     queryKey: ["products", "recommended", recommendedCategory],
     queryFn: () => api.products({ category: recommendedCategory, sort: "popular", limit: 8 }),
     enabled: Boolean(recommendedCategory),
   });
+  const cartCount = cartItemCount(cart.data);
+  const unreadNotificationCount = notifications.data?.notifications.filter((item) => !item.isRead).length ?? 0;
 
   const featuredProducts = featured.data?.products ?? [];
   const popularProducts = popular.data?.products ?? [];
   const visualProducts = [...featuredProducts, ...popularProducts];
-  const categoryNames = (categoryData.data?.categories.map((item) => item.name).filter(Boolean) || fallbackCategories).slice(0, 8);
+  const categoryItems = (categoryData.data?.categories.length ? categoryData.data.categories : fallbackCategories).slice(0, 8);
   const heroProduct = featuredProducts[0] || popularProducts[0];
+  const banners = storefront.data?.banners ?? [];
+  const banner = banners[activeBanner];
+  const settings = storefront.data?.settings;
+  const firstFeaturedImage = featuredProducts[0]?.images?.[0];
+  const secondFeaturedImage = featuredProducts[1]?.images?.[0];
+  const firstPopularImage = popularProducts[0]?.images?.[0];
+  const heroImageUrl = banner?.imageUrl || heroProduct?.images?.[0] || "";
+  const prefetchImageUrls = useMemo(
+    () => [banner?.imageUrl, firstFeaturedImage, secondFeaturedImage, firstPopularImage].filter(Boolean) as string[],
+    [banner?.imageUrl, firstFeaturedImage, secondFeaturedImage, firstPopularImage],
+  );
 
   useEffect(() => {
-    const urls = [...featuredProducts.slice(0, 6), ...popularProducts.slice(0, 4)].map((product) => product.images?.[0]);
-    void prefetchImages(urls, 480);
-  }, [featured.data, popular.data]);
+    if (!prefetchImageUrls.length) return undefined;
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const task = InteractionManager.runAfterInteractions(() => {
+      timer = setTimeout(() => {
+        void prefetchImages(prefetchImageUrls, 360);
+      }, 700);
+    });
+
+    return () => {
+      task.cancel();
+      if (timer) clearTimeout(timer);
+    };
+  }, [prefetchImageUrls]);
+
+  useEffect(() => {
+    if (banners.length < 2) return;
+    const timer = setInterval(() => setActiveBanner((current) => (current + 1) % banners.length), 5_000);
+    return () => clearInterval(timer);
+  }, [banners.length]);
+
+  useEffect(() => {
+    if (activeBanner >= banners.length) setActiveBanner(0);
+  }, [activeBanner, banners.length]);
+
+  function openHero() {
+    const href = banner?.linkUrl || settings?.heroPrimaryHref;
+    if (!href) {
+      router.push(heroProduct ? `/product/${heroProduct.slug}` : "/search");
+      return;
+    }
+    if (/^https?:\/\//i.test(href)) {
+      void Linking.openURL(href);
+      return;
+    }
+    const productMatch = href.match(/^\/products\/([^/?#]+)/);
+    if (productMatch?.[1]) {
+      router.push(`/product/${productMatch[1]}`);
+      return;
+    }
+    router.push("/search");
+  }
+
+  async function refresh() {
+    setIsRefreshing(true);
+    await Promise.all([storefront.refetch(), featured.refetch(), popular.refetch(), flashSale.refetch(), brands.refetch(), categoryData.refetch(), recommended.refetch()]);
+    setIsRefreshing(false);
+  }
 
   return (
-    <Screen contentStyle={styles.screen}>
+    <Screen contentStyle={styles.screen} onRefresh={() => void refresh()} refreshing={isRefreshing}>
+      {settings?.announcementActive && settings.announcementBar ? (
+        <View style={styles.announcement}><Text numberOfLines={2} style={styles.announcementText}>{settings.announcementBar}</Text></View>
+      ) : null}
       <View style={styles.header}>
         <Pressable accessibilityLabel="Open account" accessibilityRole="button" onPress={() => router.push("/profile")} style={styles.iconButton}>
           <Ionicons name="menu-outline" size={23} color={colors.ink} />
         </Pressable>
         <View style={styles.brand}>
-          <Image source={require("../../assets/icon.png")} style={styles.brandMark} />
+          <Image alt="FitBazar logo" source={iconAsset} style={styles.brandMark} />
           <Text style={styles.logo}>FIT BAZAR</Text>
         </View>
         <View style={styles.headerActions}>
-          <Pressable accessibilityLabel="Notifications" accessibilityRole="button" onPress={() => router.push("/notifications")} style={styles.actionButton}><Ionicons name="notifications-outline" size={21} color={colors.ink} /></Pressable>
-          <Pressable accessibilityLabel="Shopping cart" accessibilityRole="button" onPress={() => router.push("/cart")} style={styles.actionButton}><Ionicons name="bag-handle-outline" size={21} color={colors.ink} /></Pressable>
+          <Pressable accessibilityLabel={`Notifications, ${unreadNotificationCount} unread`} accessibilityRole="button" onPress={() => router.push("/notifications")} style={styles.actionButton}>
+            <Ionicons name="notifications-outline" size={21} color={colors.ink} />
+            {unreadNotificationCount > 0 ? <View style={styles.notificationBadge}><Text style={styles.notificationBadgeText}>{unreadNotificationCount > 9 ? "9+" : unreadNotificationCount}</Text></View> : null}
+          </Pressable>
+          <Pressable accessibilityLabel={`Shopping cart, ${cartCount} items`} accessibilityRole="button" onPress={() => router.push("/cart")} style={styles.actionButton}>
+            <Ionicons name="bag-handle-outline" size={21} color={colors.ink} />
+            {cartCount > 0 ? <View style={styles.cartBadge}><Text style={styles.cartBadgeText}>{cartCount > 99 ? "99+" : cartCount}</Text></View> : null}
+          </Pressable>
         </View>
       </View>
 
@@ -75,39 +163,70 @@ export default function HomeScreen() {
         <Text style={styles.searchText}>Search for products, brands and more...</Text>
       </Pressable>
 
-      <Pressable accessibilityRole="button" onPress={() => heroProduct ? router.push(`/product/${heroProduct.slug}`) : router.push("/search")} style={styles.hero}>
-        {heroProduct?.images?.[0] ? (
-          <Image cachePolicy="memory-disk" contentFit="cover" contentPosition="right center" placeholder={{ blurhash: IMAGE_PLACEHOLDER }} source={optimizedImageUrl(heroProduct.images[0], 900, 76)} style={styles.heroImage} transition={120} />
-        ) : null}
-        <View style={styles.heroVeil} />
+      <Pressable accessibilityRole="button" onPress={openHero} style={styles.hero}>
+        <View style={styles.heroMedia}>
+          {banner?.imageUrl || heroProduct?.images?.[0] ? (
+            <Image alt={banner?.title || settings?.heroTitle || "FitBazar featured collection"} cachePolicy="memory-disk" contentFit="cover" contentPosition="center" placeholder={{ blurhash: IMAGE_PLACEHOLDER }} source={optimizedImageUrl(heroImageUrl, 1200, 84)} style={styles.heroImage} transition={120} />
+          ) : (
+            <View style={styles.heroFallback}><Ionicons name="bag-handle-outline" size={48} color={colors.goldDark} /></View>
+          )}
+          <View style={styles.heroImageFade} />
+          <View style={styles.heroBadge}><Ionicons name="sparkles-outline" size={13} color={colors.gold} /><Text style={styles.heroBadgeText}>Nepal Premium Drop</Text></View>
+          {banners.length > 1 ? <View style={styles.bannerDots}>{banners.map((item, index) => <Pressable accessibilityLabel={`Show banner ${index + 1}`} key={item.id} onPress={() => setActiveBanner(index)} style={[styles.bannerDot, index === activeBanner && styles.bannerDotActive]} />)}</View> : null}
+        </View>
         <View style={styles.heroCopy}>
-          <Text style={styles.heroEyebrow}>Premium Collection</Text>
-          <Text style={styles.heroTitle}>Discover Style That Defines You</Text>
-          <Text style={styles.heroBody}>Premium quality products for every occasion.</Text>
-          <View style={styles.heroButton}><Text style={styles.heroButtonText}>Shop Now</Text></View>
+          <View style={styles.heroCopyText}>
+            <Text style={styles.heroEyebrow}>{settings?.heroEyebrow || "Premium Collection"}</Text>
+            <Text numberOfLines={2} style={styles.heroTitle}>{banner?.title || settings?.heroTitle || "Discover Style That Defines You"}</Text>
+            <Text numberOfLines={2} style={styles.heroBody}>{settings?.heroSubtitle || "Premium quality products for every occasion."}</Text>
+          </View>
+          <View style={styles.heroButton}><Text style={styles.heroButtonText}>{settings?.heroPrimaryLabel || "Shop Now"}</Text><Ionicons name="arrow-forward" size={14} color={colors.ink} /></View>
         </View>
       </Pressable>
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.categoryList}>
-        {categoryNames.map((category) => {
-          const normalized = normalizeCategory(category);
+        {categoryItems.map((category) => {
+          const normalized = normalizeCategory(category.name);
           const product = visualProducts.find((entry) => normalizeCategory(entry.category || "").includes(normalized) || normalized.includes(normalizeCategory(entry.category || "")));
           return (
-            <Pressable key={category} accessibilityRole="button" onPress={() => router.push({ pathname: "/search", params: { category } })} style={styles.category}>
+            <Pressable key={category.id} accessibilityRole="button" onPress={() => router.push({ pathname: "/search", params: { category: category.name } })} style={styles.category}>
               <View style={styles.categoryCircle}>
-                {product?.images?.[0] ? <Image cachePolicy="memory-disk" contentFit="cover" source={optimizedImageUrl(product.images[0], 160)} style={styles.categoryImage} /> : <Ionicons name="shirt-outline" size={25} color={colors.ink} />}
+                {category.image || product?.images?.[0] ? <Image alt={`${category.name} category`} cachePolicy="memory-disk" contentFit="cover" source={optimizedImageUrl(category.image || product?.images?.[0] || "", 160)} style={styles.categoryImage} /> : <Ionicons name="shirt-outline" size={25} color={colors.ink} />}
               </View>
-              <Text numberOfLines={1} style={styles.categoryText}>{category.replace("'s Fashion", "")}</Text>
+              <Text numberOfLines={1} style={styles.categoryText}>{category.name.replace("'s Fashion", "")}</Text>
             </Pressable>
           );
         })}
       </ScrollView>
 
+      {heroProduct ? (
+        <Pressable accessibilityLabel="Open Style Reel" accessibilityRole="button" onPress={() => router.push("/style-reel")} style={styles.styleReel}>
+          <Image
+            alt=""
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            source={optimizedImageUrl(heroProduct.images?.[0] || "", 720, 82)}
+            style={styles.styleReelImage}
+          />
+          <View style={styles.styleReelShade} />
+          <View style={styles.styleReelCopy}>
+            <View style={styles.styleReelLabel}><Ionicons name="sparkles" color={colors.gold} size={13} /><Text style={styles.styleReelLabelText}>NEW: STYLE REEL</Text></View>
+            <Text style={styles.styleReelTitle}>Swipe into your next look.</Text>
+            <Text style={styles.styleReelBody}>A full-screen stream of real FitBazar drops, curated for fast discovery.</Text>
+          </View>
+          <View style={styles.styleReelButton}><Ionicons name="play" color={colors.ink} size={17} /></View>
+        </Pressable>
+      ) : null}
+
       <SectionHeader title="Featured Products" onViewAll={() => router.push("/search")} />
       {featuredProducts.length ? <ProductGrid products={featuredProducts} /> : <Text style={styles.muted}>{featured.isLoading ? "Loading products..." : "Products are being curated."}</Text>}
 
+      {flashSale.data?.products.length ? <><SectionHeader title="Flash Sale" onViewAll={() => router.push("/search")} /><ProductGrid products={flashSale.data.products} /></> : null}
+
       <SectionHeader title="Popular Products" onViewAll={() => router.push("/search")} />
       {popularProducts.length ? <ProductGrid products={popularProducts} /> : <Text style={styles.muted}>{popular.isLoading ? "Loading products..." : "Products are being curated."}</Text>}
+
+      {brands.data?.vendors.length ? <><SectionHeader title="Top Brands" /><ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.brandList}>{brands.data.vendors.map((vendor) => <View key={vendor.id} style={styles.brandCard}>{vendor.logo ? <Image alt={`${vendor.shopName} logo`} cachePolicy="memory-disk" contentFit="contain" source={optimizedImageUrl(vendor.logo, 180)} style={styles.brandLogo} /> : <Text style={styles.brandInitial}>{vendor.shopName.slice(0, 1)}</Text>}<Text numberOfLines={1} style={styles.brandName}>{vendor.shopName}</Text></View>)}</ScrollView></> : null}
 
       {recentlyViewed.length ? <><SectionHeader title="Recently Viewed" onViewAll={() => router.push("/recently-viewed")} /><ProductGrid products={recentlyViewed} /></> : null}
       {recommended.data?.products.length ? <><SectionHeader title="Recommended for You" /><ProductGrid products={recommended.data.products} /></> : null}
@@ -123,6 +242,8 @@ export default function HomeScreen() {
 
 const styles = StyleSheet.create({
   screen: { paddingTop: spacing.xs, gap: spacing.md },
+  announcement: { minHeight: 34, alignItems: "center", justifyContent: "center", marginHorizontal: -spacing.lg, marginTop: -spacing.xs, backgroundColor: colors.ink, paddingHorizontal: spacing.lg, paddingVertical: spacing.xs },
+  announcementText: { color: colors.surface, fontSize: 11, fontWeight: "700", textAlign: "center" },
   header: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   brand: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
   brandMark: { width: 30, height: 30, borderRadius: 4 },
@@ -130,26 +251,52 @@ const styles = StyleSheet.create({
   iconButton: { width: 38, height: 38, alignItems: "center", justifyContent: "center" },
   headerActions: { flexDirection: "row" },
   actionButton: { width: 36, height: 38, alignItems: "center", justifyContent: "center" },
+  notificationBadge: { position: "absolute", top: 0, right: 0, minWidth: 16, height: 16, alignItems: "center", justifyContent: "center", borderRadius: 8, borderWidth: 1.5, borderColor: colors.surface, backgroundColor: "#C62828", paddingHorizontal: 3 },
+  notificationBadgeText: { color: colors.surface, fontSize: 8, fontWeight: "900" },
+  cartBadge: { position: "absolute", top: 0, right: -1, minWidth: 17, height: 17, alignItems: "center", justifyContent: "center", borderRadius: 9, borderWidth: 1.5, borderColor: colors.surface, backgroundColor: colors.goldDark, paddingHorizontal: 3 },
+  cartBadgeText: { color: colors.surface, fontSize: 9, fontWeight: "900" },
   search: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.mist, paddingHorizontal: spacing.md },
   searchText: { flex: 1, color: colors.inkMuted, fontSize: 12 },
-  hero: { minHeight: 190, overflow: "hidden", borderRadius: radius.md, backgroundColor: "#EDE3D7", ...shadow },
-  heroImage: { position: "absolute", top: 0, right: 0, bottom: 0, width: "66%" },
-  heroVeil: { position: "absolute", top: 0, left: 0, bottom: 0, width: "68%", backgroundColor: "rgba(245,238,229,0.90)" },
-  heroCopy: { maxWidth: "64%", gap: 6, padding: spacing.lg },
-  heroEyebrow: { color: colors.goldDark, fontSize: 10, fontWeight: "900", textTransform: "uppercase" },
-  heroTitle: { color: colors.ink, fontSize: 22, fontWeight: "900", lineHeight: 27 },
-  heroBody: { color: colors.inkMuted, fontSize: 11, lineHeight: 16 },
-  heroButton: { width: 92, minHeight: 34, alignItems: "center", justifyContent: "center", marginTop: 4, borderRadius: radius.sm, backgroundColor: colors.ink },
-  heroButtonText: { color: colors.surface, fontSize: 12, fontWeight: "900" },
-  categoryList: { gap: spacing.md, paddingVertical: spacing.xs, paddingRight: spacing.lg },
-  category: { width: 62, alignItems: "center", gap: 5 },
-  categoryCircle: { width: 52, height: 52, overflow: "hidden", alignItems: "center", justifyContent: "center", borderRadius: 26, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
+  hero: { overflow: "hidden", borderWidth: 1, borderColor: "rgba(185,135,69,0.35)", borderRadius: radius.md, backgroundColor: colors.ink, ...shadow },
+  heroMedia: { height: 184, overflow: "hidden", backgroundColor: "#EDE3D7" },
+  heroImage: { width: "100%", height: "100%" },
+  heroImageFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 70, backgroundColor: "rgba(16,24,39,0.16)" },
+  heroFallback: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.mist },
+  heroBadge: { position: "absolute", left: spacing.md, top: spacing.md, minHeight: 28, flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 999, backgroundColor: "rgba(16,24,39,0.82)", paddingHorizontal: 10 },
+  heroBadgeText: { color: colors.surface, fontSize: 10, fontWeight: "900" },
+  heroCopy: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, backgroundColor: colors.ink },
+  heroCopyText: { flex: 1, gap: 4 },
+  heroEyebrow: { color: colors.gold, fontSize: 10, fontWeight: "900", textTransform: "uppercase" },
+  heroTitle: { color: colors.surface, fontSize: 18, fontWeight: "900", lineHeight: 23 },
+  heroBody: { color: "rgba(255,255,255,0.72)", fontSize: 11, lineHeight: 16 },
+  heroButton: { minWidth: 92, minHeight: 34, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5, borderRadius: radius.sm, backgroundColor: colors.gold, paddingHorizontal: spacing.sm },
+  heroButtonText: { color: colors.ink, fontSize: 12, fontWeight: "900" },
+  bannerDots: { position: "absolute", right: spacing.md, bottom: spacing.sm, flexDirection: "row", gap: 5, borderRadius: 999, backgroundColor: "rgba(16,24,39,0.22)", paddingHorizontal: 7, paddingVertical: 5 },
+  bannerDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "rgba(255,255,255,0.78)" },
+  bannerDotActive: { width: 18, backgroundColor: colors.gold },
+  categoryList: { gap: spacing.sm, paddingVertical: spacing.xs, paddingRight: spacing.lg },
+  category: { width: 54, alignItems: "center", gap: 4 },
+  categoryCircle: { width: 44, height: 44, overflow: "hidden", alignItems: "center", justifyContent: "center", borderRadius: 22, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.surface },
   categoryImage: { width: "100%", height: "100%" },
-  categoryText: { width: 66, color: colors.ink, fontSize: 10, fontWeight: "700", textAlign: "center" },
+  categoryText: { width: 58, color: colors.ink, fontSize: 9.5, fontWeight: "700", textAlign: "center" },
+  styleReel: { minHeight: 146, overflow: "hidden", justifyContent: "flex-end", borderRadius: radius.md, backgroundColor: colors.ink, ...shadow },
+  styleReelImage: { position: "absolute", top: 0, right: 0, bottom: 0, width: "48%" },
+  styleReelShade: { position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: "rgba(16,24,39,0.46)" },
+  styleReelCopy: { width: "72%", gap: 5, padding: spacing.lg },
+  styleReelLabel: { alignSelf: "flex-start", minHeight: 24, flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 12, backgroundColor: "rgba(255,255,255,0.1)", paddingHorizontal: 8 },
+  styleReelLabelText: { color: colors.surface, fontSize: 9, fontWeight: "900" },
+  styleReelTitle: { color: colors.surface, fontSize: 20, fontWeight: "900", lineHeight: 24 },
+  styleReelBody: { color: "rgba(255,255,255,0.78)", fontSize: 11, lineHeight: 16 },
+  styleReelButton: { position: "absolute", right: spacing.lg, bottom: spacing.lg, width: 42, height: 42, alignItems: "center", justifyContent: "center", borderRadius: 21, backgroundColor: colors.gold },
   sectionHeader: { minHeight: 28, flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
   sectionTitle: { color: colors.ink, fontSize: 17, fontWeight: "900" },
   link: { color: colors.goldDark, fontSize: 12, fontWeight: "800" },
   productGrid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: spacing.md },
+  brandList: { gap: spacing.sm, paddingRight: spacing.lg },
+  brandCard: { width: 108, minHeight: 92, alignItems: "center", justifyContent: "center", gap: spacing.xs, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.surface, padding: spacing.sm },
+  brandLogo: { width: 58, height: 50 },
+  brandInitial: { color: colors.goldDark, fontSize: 26, fontWeight: "900" },
+  brandName: { width: "100%", color: colors.ink, fontSize: 10, fontWeight: "800", textAlign: "center" },
   muted: { color: colors.inkMuted },
   trustRow: { flexDirection: "row", gap: spacing.sm, paddingTop: spacing.sm, paddingBottom: spacing.lg },
   trustItem: { flex: 1, minHeight: 70, alignItems: "center", justifyContent: "center", gap: spacing.xs, borderTopWidth: 1, borderTopColor: colors.line, padding: spacing.xs },

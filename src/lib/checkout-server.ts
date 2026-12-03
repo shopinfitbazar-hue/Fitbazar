@@ -12,6 +12,7 @@ import { resolvePincode } from "@/lib/pincode";
 import { getPublicVendorName } from "@/lib/public-vendor-identity";
 import { revalidateStorefrontCache } from "@/lib/storefront-cache";
 import { logger } from "@/lib/logger";
+import { sendCustomerMobilePush } from "@/lib/mobile-push";
 
 export type CheckoutItemInput = {
   productId: string;
@@ -52,6 +53,8 @@ type ProductRecord = {
   vendorId: string;
   price: number;
   stock: number;
+  sizes: string[];
+  colors: string[];
   vendor: {
     userId: string;
     user: {
@@ -211,6 +214,12 @@ export async function prepareCheckoutContext(customerId: string, payload: Checko
 
     if (product.stock < item.quantity) {
       throw buildCheckoutError("INSUFFICIENT_STOCK", "Insufficient stock for one or more items.");
+    }
+    if (item.size && product.sizes.length && !product.sizes.includes(item.size)) {
+      throw buildCheckoutError("INVALID_VARIANT", "The selected size is no longer available.");
+    }
+    if (item.color && product.colors.length && !product.colors.includes(item.color)) {
+      throw buildCheckoutError("INVALID_VARIANT", "The selected color is no longer available.");
     }
 
     return {
@@ -421,6 +430,17 @@ export async function createOrdersFromCheckoutPayload(input: {
       });
     }
 
+    await tx.cartItem.deleteMany({
+      where: {
+        userId: context.customerId,
+        OR: context.items.map((item) => ({
+          productId: item.productId,
+          size: item.size || null,
+          color: item.color || null,
+        })),
+      },
+    });
+
     didCreateOrders = true;
     return createdOrders;
   });
@@ -432,6 +452,15 @@ export async function createOrdersFromCheckoutPayload(input: {
   }
 
   if (didCreateOrders) {
+    const orderNumbers = orders.map((order) => order.orderNumber).join(", ");
+    await sendCustomerMobilePush([context.customerId], {
+      title: orders.length > 1 ? "Orders placed successfully" : "Order placed successfully",
+      body: `${orderNumbers} ${orders.length > 1 ? "are" : "is"} confirmed. We will notify you at every step.`,
+      link: "/orders",
+      type: "ORDER",
+    }).catch((error) => {
+      logger.error("[orders] Failed to send mobile order notification", error, { orderNumbers });
+    });
     revalidateStorefrontCache();
   }
 

@@ -11,6 +11,7 @@ const STOREFRONT_CACHE_TAGS = [
   "public-collections",
   "public-categories",
   "public-site-settings",
+  "mobile-customer-storefront",
 ];
 
 const STOREFRONT_CACHE_PATHS: Array<[string, "page" | "layout" | undefined]> = [

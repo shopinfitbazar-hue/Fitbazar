@@ -104,8 +104,10 @@ export function publicProductIdentityWhere(identifier: string): Prisma.ProductWh
   const normalizedSlug = slugify(identifier);
 
   return {
-    ...publicProductVisibilityFilter,
-    OR: [{ slug: identifier }, { slug: normalizedSlug }, { id: identifier }],
+    AND: [
+      publicProductVisibilityFilter,
+      { OR: [{ slug: identifier }, { slug: normalizedSlug }, { id: identifier }] },
+    ],
   };
 }
 
@@ -114,9 +116,11 @@ export function publicProductAliasWhere(identifier: string): Prisma.ProductWhere
   if (terms.length < 2) return null;
 
   return {
-    ...publicProductVisibilityFilter,
-    AND: terms.map((term) => ({
-      name: { contains: term, mode: "insensitive" as const },
-    })),
+    AND: [
+      publicProductVisibilityFilter,
+      ...terms.map((term) => ({
+        name: { contains: term, mode: "insensitive" as const },
+      })),
+    ],
   };
 }

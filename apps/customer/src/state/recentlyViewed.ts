@@ -1,4 +1,4 @@
-import * as SecureStore from "expo-secure-store";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import { create } from "zustand";
 import type { PublicProductSummary } from "@fitbazar/shared-types";
 
@@ -17,7 +17,7 @@ export const useRecentlyViewed = create<RecentState>((set, get) => ({
   hydrated: false,
   async hydrate() {
     if (get().hydrated) return;
-    const raw = await SecureStore.getItemAsync(STORAGE_KEY).catch(() => null);
+    const raw = await AsyncStorage.getItem(STORAGE_KEY).catch(() => null);
     try {
       const products = raw ? (JSON.parse(raw) as PublicProductSummary[]) : [];
       set({ products: Array.isArray(products) ? products.slice(0, 20) : [], hydrated: true });
@@ -28,10 +28,10 @@ export const useRecentlyViewed = create<RecentState>((set, get) => ({
   async add(product) {
     const products = [product, ...get().products.filter((item) => item.id !== product.id)].slice(0, 20);
     set({ products });
-    await SecureStore.setItemAsync(STORAGE_KEY, JSON.stringify(products)).catch(() => undefined);
+    await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(products)).catch(() => undefined);
   },
   async clear() {
     set({ products: [] });
-    await SecureStore.deleteItemAsync(STORAGE_KEY).catch(() => undefined);
+    await AsyncStorage.removeItem(STORAGE_KEY).catch(() => undefined);
   },
 }));

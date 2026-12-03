@@ -74,6 +74,9 @@ const createEmptyForm = (): VendorProductForm => ({
 export default function VendorProductsPage() {
   const { t } = useLanguage();
   const [products, setProducts] = useState<VendorProduct[]>([]);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [operation, setOperation] = useState("stock");
+  const [bulkValue, setBulkValue] = useState("");
   const [query, setQuery] = useState("");
   const deferredQuery = useDeferredValue(query);
   const [form, setForm] = useState<VendorProductForm>(createEmptyForm());
@@ -118,6 +121,35 @@ export default function VendorProductsPage() {
       status: product.status,
     });
   };
+
+  async function applyBulk() {
+    const ids = products.filter(product => selected.includes(product.id)).map(product => product.id);
+    if (!ids.length || saving) return;
+    const value = bulkValue.trim();
+    const numeric = Number(value);
+    if (["price", "stock"].includes(operation) && (!value || !Number.isFinite(numeric) || numeric < 0 || (operation === "price" ? numeric === 0 : !Number.isSafeInteger(numeric)))) {
+      setError("Enter a valid " + operation);
+      return;
+    }
+    if (operation === "category" && !value) { setError("Enter a category"); return; }
+    if (!window.confirm(operation === "delete" ? "Delete or discontinue " + ids.length + " products?" : "Submit " + ids.length + " products for review?")) return;
+    setSaving(true);
+    const failed: string[] = [];
+    try {
+      for (const id of ids) {
+        try {
+          const response = await fetch("/api/vendor/products/" + encodeURIComponent(id), operation === "delete" ? { method: "DELETE" } : {
+            method: "PUT", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(operation === "images" ? { images: imageList } : operation === "draft" ? { status: "DRAFT" } : { [operation]: operation === "category" ? value : numeric }),
+          });
+          if (!response.ok) failed.push(id);
+        } catch { failed.push(id); }
+      }
+      setSelected(failed);
+      await loadProducts();
+      setMessage((ids.length - failed.length) + " updated. " + failed.length + " need retry.");
+    } finally { setSaving(false); }
+  }
 
   const resetForm = () => setForm(createEmptyForm());
 
@@ -225,10 +257,19 @@ export default function VendorProductsPage() {
             {message ? <p className="mt-3 text-[12px] text-success">{message}</p> : null}
           </div>
 
-          <div className="mt-4 overflow-hidden rounded-[8px] bg-card">
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <label><input type="checkbox" checked={products.length > 0 && products.every(p => selected.includes(p.id))} onChange={e => setSelected(e.target.checked ? products.map(p => p.id) : [])} /> Select shown products</label>
+            <select aria-label="Bulk action" value={operation} onChange={e => setOperation(e.target.value)}>
+              <option value="stock">Set stock</option><option value="price">Set price (NPR)</option><option value="category">Change category</option><option value="images">Use photos from editor</option><option value="draft">Unpublish for review</option><option value="delete">Delete selected</option>
+            </select>
+            {["price","category","stock"].includes(operation) && <input aria-label={"New " + operation} value={bulkValue} onChange={e => setBulkValue(e.target.value)} />}
+            <button className="btn-ghost" disabled={saving || !products.some(p => selected.includes(p.id)) || (operation === "images" && !imageList.length)} onClick={applyBulk}>Apply to selected</button>
+          </div>
+          <div className="mt-4 overflow-x-auto rounded-[8px] bg-card">
             <table className="w-full min-w-[900px]">
               <thead>
                 <tr className="border-b border-border-light text-left text-[12px] uppercase tracking-[1px] text-text-muted">
+                  <th scope="col">Select</th>
                   <th className="px-4 py-3">{t("thumbnail")}</th>
                   <th className="py-3">{t("name")}</th>
                   <th className="py-3">{t("category")}</th>
@@ -243,6 +284,7 @@ export default function VendorProductsPage() {
               <tbody>
                 {products.map((product) => (
                   <tr key={product.id} className="border-b border-border-light text-[13px] text-text-secondary last:border-b-0">
+                    <td><input type="checkbox" aria-label={"Select " + product.name} checked={selected.includes(product.id)} onChange={e => setSelected(ids => e.target.checked ? [...ids, product.id] : ids.filter(id => id !== product.id))} /></td>
                     <td className="px-4 py-4">
                 <div className="relative h-16 w-12 overflow-hidden rounded-[4px]">
                         <SmartImage src={getShowcaseImageUrl(getSafeImageUrl(product.images[0], FALLBACK_PRODUCT_IMAGE))} alt={product.name} fill className="object-cover" />

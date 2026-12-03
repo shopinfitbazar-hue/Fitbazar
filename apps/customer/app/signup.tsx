@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import iconAsset from "../assets/icon.png";
 import { router } from "expo-router";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
@@ -25,7 +26,7 @@ export default function SignupScreen() {
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={styles.keyboard}>
       <Screen contentStyle={styles.screen}>
         <View style={styles.brand}>
-          <Image source={require("../assets/icon.png")} style={styles.brandMark} />
+          <Image alt="FitBazar logo" source={iconAsset} style={styles.brandMark} />
           <Text style={styles.title}>Create your FitBazar account</Text>
           <Text style={styles.subtitle}>Save favourites, check out faster, and track every order.</Text>
         </View>

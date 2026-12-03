@@ -56,6 +56,21 @@ export function mergeCartCollections(current: CartItem[], incoming: CartItem[]):
   return merged;
 }
 
+export function upsertCartItem(current: CartItem[], item: CartItem): CartItem[] {
+  const existingIndex = current.findIndex(
+    (entry) =>
+      entry.productId === item.productId &&
+      (entry.size || "") === (item.size || "") &&
+      (entry.color || "") === (item.color || ""),
+  );
+
+  if (existingIndex < 0) return [...current, item];
+
+  const next = [...current];
+  next[existingIndex] = item;
+  return next;
+}
+
 export function mergeWishlistCollections(current: WishlistItem[], incoming: WishlistItem[]): WishlistItem[] {
   const seen = new Set(current.map((item) => item.productId));
   const merged = [...current];

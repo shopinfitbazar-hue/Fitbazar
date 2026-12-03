@@ -78,10 +78,12 @@ export default function CloudinaryImageUploader({
     setSelectedFiles([]);
   };
 
-  const startUpload = async (files: FileList | null) => {
+  const [retryFiles, setRetryFiles] = useState<File[]>([]);
+  const startUpload = async (files: FileList | File[] | null) => {
     if (!files?.length) return;
 
-    const uploadFiles = Array.from(files);
+    if (uploading) return;
+    const uploadFiles = multiple ? Array.from(files) : Array.from(files).slice(0, 1);
     const invalidFile = uploadFiles.find((file) => !file.type.startsWith("image/") || file.size > MAX_UPLOAD_SIZE);
     if (invalidFile) {
       setError("Use image files under 8 MB each.");
@@ -94,6 +96,8 @@ export default function CloudinaryImageUploader({
     clearPreviews();
     const nextPreviews = uploadFiles.map((file) => ({ name: file.name, url: URL.createObjectURL(file) }));
     setSelectedFiles(nextPreviews);
+    setRetryFiles(uploadFiles);
+    const uploadedUrls: string[] = [];
 
     try {
       const signatureResponse = await fetch("/api/upload", { method: "POST" });
@@ -104,7 +108,7 @@ export default function CloudinaryImageUploader({
         return;
       }
 
-      const uploadedUrls: string[] = [];
+
       for (let index = 0; index < uploadFiles.length; index += 1) {
         const file = uploadFiles[index];
         setProgressText(`${index + 1}/${uploadFiles.length}`);
@@ -128,9 +132,10 @@ export default function CloudinaryImageUploader({
         }
 
         uploadedUrls.push(uploadData.secure_url);
+        setRetryFiles(uploadFiles.slice(index + 1));
       }
 
-      onUploaded(uploadedUrls);
+
       if (inputRef.current) {
         inputRef.current.value = "";
       }
@@ -144,6 +149,7 @@ export default function CloudinaryImageUploader({
     } catch {
       setError(t("image_upload_failed"));
     } finally {
+      if (uploadedUrls.length) onUploaded(uploadedUrls);
       setUploading(false);
       setProgressText("");
     }
@@ -151,6 +157,7 @@ export default function CloudinaryImageUploader({
 
   return (
     <div className="space-y-3">
+      {error && retryFiles.length > 0 && <button type="button" disabled={uploading} className="btn-ghost" onClick={() => void startUpload(retryFiles)}>Retry remaining photos ({retryFiles.length})</button>}
       <input
         ref={inputRef}
         type="file"

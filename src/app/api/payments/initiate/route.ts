@@ -5,6 +5,9 @@ import { isSupportedPaymentMethod } from "@/lib/payment-types";
 import { buildCheckoutId, clearExpiredPaymentAttempts, createPaymentAttempt, initiateConnectIpsPayment, initiateEsewaPayment, initiateFonepayPayment, initiateKhaltiPayment } from "@/lib/payment-server";
 import { isDeliveryMethod } from "@/lib/shipping";
 import { requireCustomerSession } from "@/lib/server-auth";
+import { requireMobileCustomer } from "@/lib/mobile-api-auth";
+import { getBearerToken, MobileAuthError } from "@/lib/mobile-auth";
+import { createPaymentFormLaunchUrl } from "@/lib/payment-form-launch";
 import { logger } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +18,16 @@ function authStatus(error: string) {
 
 export async function POST(req: Request) {
   try {
-    const auth = await requireCustomerSession();
+    const isMobileRequest = Boolean(getBearerToken(req.headers));
+    const mobileAuth = isMobileRequest ? await requireMobileCustomer(req) : null;
+    const webAuth = isMobileRequest ? null : await requireCustomerSession();
 
-    if ("error" in auth) {
-      return NextResponse.json({ error: auth.error }, { status: authStatus(auth.error) });
+    if (webAuth && "error" in webAuth) {
+      return NextResponse.json({ error: webAuth.error }, { status: authStatus(webAuth.error) });
     }
+
+    const customerId = mobileAuth?.user.id || (webAuth && "session" in webAuth ? webAuth.session.user.id : null);
+    if (!customerId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     const body = (await req.json()) as Partial<CheckoutPayload> & { idempotencyKey?: string };
     const paymentMethod = typeof body.paymentMethod === "string" ? body.paymentMethod.toUpperCase() : "";
@@ -36,14 +44,14 @@ export async function POST(req: Request) {
     }
 
     const result = await runIdempotent<Record<string, unknown>>({
-      userId: auth.session.user.id,
+      userId: customerId,
       scope: `payments:initiate:${paymentMethod}`,
       key: idempotencyKey,
       requestPayload,
       handler: async () => {
         await clearExpiredPaymentAttempts().catch(() => undefined);
 
-        const context = await prepareCheckoutContext(auth.session.user.id, {
+        const context = await prepareCheckoutContext(customerId, {
           items: body.items || [],
           address: body.address as CheckoutPayload["address"],
           paymentMethod,
@@ -67,12 +75,12 @@ export async function POST(req: Request) {
         const checkoutId = buildCheckoutId();
         const attempt = await createPaymentAttempt({
           checkoutId,
-          customerId: auth.session.user.id,
+          customerId,
           amount: context.grandTotal,
           paymentMethod,
           payload: {
             checkoutId,
-            customerId: auth.session.user.id,
+            customerId,
             items: context.items.map((item) => ({
               productId: item.productId,
               quantity: item.quantity,
@@ -120,6 +128,7 @@ export async function POST(req: Request) {
               mode: "form_post",
               formAction: payment.formAction,
               formFields: payment.fields,
+              launchUrl: isMobileRequest ? createPaymentFormLaunchUrl(payment.formAction, payment.fields) : undefined,
               reference: payment.reference,
             } satisfies Record<string, unknown>,
           };
@@ -156,6 +165,9 @@ export async function POST(req: Request) {
     });
   } catch (error) {
     logger.error("Error initiating payment", error);
+    if (error instanceof MobileAuthError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     if (error instanceof IdempotencyError) {
       return NextResponse.json({ error: error.message }, { status: error.status });
     }

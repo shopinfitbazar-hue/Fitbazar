@@ -7,7 +7,7 @@ export type PublicVendorIdentityInput = {
 export const PRIVATE_VENDOR_DISPLAY_NAME = "Fit Bazar Curated Seller";
 
 export function canShowPublicVendorIdentity(vendor?: PublicVendorIdentityInput | null) {
-  return Boolean(vendor?.isPartnered);
+  return Boolean(vendor?.slug);
 }
 
 export function getPublicVendorName(vendor?: PublicVendorIdentityInput | null) {

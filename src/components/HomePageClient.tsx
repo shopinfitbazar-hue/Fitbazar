@@ -10,7 +10,6 @@ import {
   Dumbbell,
   Footprints,
   Gem,
-  Grid3X3,
   RotateCcw,
   ShieldCheck,
   Shirt,
@@ -54,6 +53,7 @@ interface HomePageClientProps {
   festivalProducts: ProductCardProps[];
   yearRoundProducts: ProductCardProps[];
   specialDiscounts: ProductCardProps[];
+  newShops: HomePageClientProps["vendors"];
   vendors: Array<{
     id: string;
     slug?: string;
@@ -135,6 +135,7 @@ export default function HomePageClient({
   yearRoundProducts,
   specialDiscounts,
   vendors,
+  newShops,
   festival,
   hero,
 }: HomePageClientProps) {
@@ -207,59 +208,22 @@ export default function HomePageClient({
   return (
     <div className="container py-6">
       <section className="section">
-        <div className="grid gap-4 xl:grid-cols-[230px_minmax(0,1fr)]">
-          <aside className="hidden rounded-[8px] border border-border-light bg-white p-4 shadow-[var(--shadow-card)] xl:block">
-            <div className="mb-3 flex items-center gap-2 text-[12px] font-semibold text-[#b98745]">
-              <Grid3X3 className="h-4 w-4" strokeWidth={1.8} />
-              Shop by Category
-            </div>
-            <div className="space-y-1">
-              {displayCategories.slice(0, 9).map((category) => {
-                const Icon = getCategoryIcon(category.iconKey);
-                return (
-                  <Link
-                    key={`rail-${category.slug}`}
-                    href={category.href}
-                    className="grid grid-cols-[24px_minmax(0,1fr)] items-center gap-3 rounded-[6px] px-2 py-2 text-[13px] text-text-secondary hover:bg-[var(--bg-surface)] hover:text-[#101827]"
-                  >
-                    <Icon className="h-4 w-4 text-[#101827]" strokeWidth={1.7} />
-                    <span className="truncate">{category.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
-            <Link href="/launching-soon" className="mt-4 grid grid-cols-[42px_minmax(0,1fr)] gap-3 rounded-[8px] bg-[var(--bg-surface)] p-3">
-              <span className="relative h-12 w-[42px] overflow-hidden rounded-[6px] bg-[#101827]">
-                <SmartImage
-                  src="https://images.unsplash.com/photo-1564507592333-c60657eea523?auto=format&fit=crop&w=240&q=70"
-                  alt="Launching Soon"
-                  fill
-                  sizes="42px"
-                  className="object-cover opacity-80"
-                />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate text-[12px] font-semibold text-[#101827]">Launching Soon</span>
-                <span className="mt-0.5 block line-clamp-2 text-[11px] leading-4 text-text-muted">India to Nepal delivery</span>
-              </span>
-            </Link>
-          </aside>
-
-          <div className="hero-shell relative min-h-[300px] overflow-hidden rounded-[8px] p-5 md:min-h-[380px] md:p-8">
-            <div className="absolute inset-0">
-              {banners.length ? (
-                <SmartImage
-                  src={activeBannerItem?.imageUrl}
-                  alt={activeBannerItem?.title || t("hero_banner_alt")}
-                  fill
-                  priority
-                  sizes="(max-width: 1023px) 100vw, 70vw"
-                  className="object-cover"
-                />
-              ) : null}
-              <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(255,250,243,0.92)_0%,rgba(255,250,243,0.72)_40%,rgba(16,24,39,0.08)_100%)]" />
-              <div className="absolute inset-y-0 right-0 w-1/2 bg-[linear-gradient(90deg,rgba(255,250,243,0)_0%,rgba(16,24,39,0.18)_100%)]" />
-            </div>
+        <div className="hero-shell overflow-hidden rounded-[8px]">
+          <div className="relative h-[230px] bg-[#e9edf2] sm:h-[320px] lg:h-[420px]">
+            {banners.length ? (
+              <SmartImage
+                src={activeBannerItem?.imageUrl}
+                alt={activeBannerItem?.title || t("hero_banner_alt")}
+                fill
+                priority
+                sizes="(max-width: 767px) 100vw, 1280px"
+                className="object-cover object-center"
+              />
+            ) : (
+              <div className="flex h-full items-center justify-center bg-[#edf0f4]">
+                <ShoppingBag className="h-14 w-14 text-[#b98745]" strokeWidth={1.4} />
+              </div>
+            )}
 
             {activeBannerItem?.linkUrl ? (
               <Link
@@ -269,61 +233,67 @@ export default function HomePageClient({
               />
             ) : null}
 
-            <div className="relative z-[1] max-w-[32rem]">
-              <div className="inline-flex items-center gap-2 text-[0.72rem] font-semibold uppercase tracking-[0.16em] text-[#b98745]">
-                <Sparkles className="h-3.5 w-3.5 text-[#b98745]" />
-                {hero.eyebrow}
-              </div>
-              <h1 className="mt-4 max-w-[28rem] text-[#101827] md:mt-5">{hero.title}</h1>
-              <p className="mt-3 max-w-[28rem] text-[0.95rem] font-medium text-text-secondary md:text-[1rem]">
-                {hero.subtitle}
-              </p>
-              <div className="relative z-[2] mt-6 flex flex-wrap gap-3">
-                <Link href={hero.primaryHref} className="btn-primary">
-                  {hero.primaryLabel}
-                </Link>
-                <Link href={hero.secondaryHref} className="btn-ghost bg-white text-[#101827] hover:text-[#101827]">
-                  {hero.secondaryLabel}
-                </Link>
-              </div>
-            </div>
-
-            <div className="absolute bottom-8 right-8 z-[2] hidden w-[190px] rounded-[8px] border border-white/30 bg-[#b98745]/90 p-4 text-white shadow-[var(--shadow-card)] backdrop-blur-md md:block">
-              <p className="text-[12px] font-semibold text-white">Exclusive Offer</p>
-              <p className="mt-5 text-[13px] text-white/88">Up to</p>
-              <p className="text-[2rem] font-bold leading-none text-white">50% OFF</p>
-              <p className="mt-1 text-[12px] text-white">On selected items</p>
+            <div className="absolute left-4 top-4 z-[2] inline-flex min-h-8 items-center gap-2 rounded-full bg-[#101827]/[0.88] px-3 text-[10px] font-bold uppercase text-white shadow-[var(--shadow-sm)] backdrop-blur-sm sm:left-6 sm:top-6 sm:text-[11px]">
+              <Sparkles className="h-3.5 w-3.5 text-[#d7ad72]" />
+              {hero.eyebrow}
             </div>
 
             {banners.length > 1 ? (
-              <>
+              <div className="absolute bottom-4 right-4 z-[2] flex gap-2 sm:bottom-6 sm:right-6">
                 <button
                   type="button"
                   onClick={() => setActiveBanner((current) => (current - 1 + banners.length) % banners.length)}
-                  className="absolute bottom-5 right-16 z-[2] flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-white/10 text-white shadow-[var(--shadow-sm)] backdrop-blur-md"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-[#101827]/[0.72] text-white shadow-[var(--shadow-sm)] backdrop-blur-sm sm:h-10 sm:w-10"
+                  aria-label="Previous banner"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveBanner((current) => (current + 1) % banners.length)}
-                  className="absolute bottom-5 right-5 z-[2] flex h-10 w-10 items-center justify-center rounded-full border border-white/12 bg-white/10 text-white shadow-[var(--shadow-sm)] backdrop-blur-md"
+                  className="flex h-9 w-9 items-center justify-center rounded-full border border-white/30 bg-[#101827]/[0.72] text-white shadow-[var(--shadow-sm)] backdrop-blur-sm sm:h-10 sm:w-10"
+                  aria-label="Next banner"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
-              </>
+              </div>
             ) : null}
 
-            <div className="absolute bottom-5 left-5 z-[2] flex gap-2 md:left-8">
-              {(banners.length ? banners : [null]).map((_, index) => (
+            {banners.length > 1 ? (
+              <div className="absolute bottom-4 left-4 z-[2] flex gap-1.5 rounded-full bg-[#101827]/[0.46] px-2.5 py-2 backdrop-blur-sm sm:bottom-6 sm:left-6">
+                {banners.map((_, index) => (
                 <button
                   key={index}
                   type="button"
                   onClick={() => setActiveBanner(index)}
-                  className={`rounded-full transition-all ${index === activeBanner ? "h-2.5 w-8 bg-[#b98745]" : "h-2.5 w-2.5 bg-[#101827]/20"}`}
+                  className={`rounded-full transition-all ${index === activeBanner ? "h-2 w-7 bg-[#d7ad72]" : "h-2 w-2 bg-white/75"}`}
                   aria-label={t("go_to_banner", { index: String(index + 1) })}
                 />
               ))}
+              </div>
+            ) : null}
+          </div>
+
+          <div className="relative z-[3] bg-[#101827] px-5 py-5 sm:px-6 sm:py-6 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:px-8">
+            <div className="max-w-[44rem]">
+              <h1 className="text-[1.6rem] font-black leading-[1.18] text-white sm:text-[2rem] lg:text-[2.45rem]">{hero.title}</h1>
+              <p className="mt-2 max-w-[38rem] text-[0.86rem] leading-5 text-white/[0.72] sm:text-[0.95rem] sm:leading-6">
+                {hero.subtitle}
+              </p>
+            </div>
+            <div className="mt-5 flex flex-wrap gap-3 lg:mt-0 lg:flex-none">
+              <Link
+                href={hero.primaryHref}
+                className="inline-flex min-h-11 items-center justify-center rounded-[6px] bg-[#d7ad72] px-5 text-[13px] font-bold text-[#101827] hover:bg-[#e2c08f]"
+              >
+                {hero.primaryLabel}
+              </Link>
+              <Link
+                href={hero.secondaryHref}
+                className="inline-flex min-h-11 items-center justify-center rounded-[6px] border border-white/[0.28] bg-white/[0.08] px-5 text-[13px] font-bold text-white hover:bg-white/[0.14]"
+              >
+                {hero.secondaryLabel}
+              </Link>
             </div>
           </div>
         </div>
@@ -498,16 +468,22 @@ export default function HomePageClient({
 
       <section className="section">
         <div className="section-shell">
-          <SectionHeading
+          {vendors.length > 0 && <SectionHeading
             eyebrow="Marketplace"
             title={t("partnered_shops")}
             subtitle={t("top_shops_intro")}
-          />
+          />}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             {vendors.map((vendor) => (
               <VendorCard key={vendor.id} {...vendor} />
             ))}
           </div>
+          {newShops.length > 0 && <>
+            <h2 className="mt-6 mb-3">Recently added shops</h2>
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {newShops.map(shop => <VendorCard key={shop.id} {...shop} />)}
+            </div>
+          </>}
         </div>
       </section>
     </div>

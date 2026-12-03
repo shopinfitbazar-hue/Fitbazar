@@ -7,6 +7,8 @@ import { prisma } from "@/lib/prisma";
 import { roundCurrency } from "@/lib/order-routing";
 import { getPublicVendorName } from "@/lib/public-vendor-identity";
 import { requireCustomerSession } from "@/lib/server-auth";
+import { requireMobileCustomer } from "@/lib/mobile-api-auth";
+import { getBearerToken, MobileAuthError } from "@/lib/mobile-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -31,13 +33,18 @@ function addressLine(parts: string[]) {
   return parts.filter(Boolean).join(", ");
 }
 
-export async function POST(_request: Request, { params }: { params: { id: string } }) {
+export async function POST(request: Request, { params }: { params: { id: string } }) {
   try {
-    const auth = await requireCustomerSession();
+    const isMobileRequest = Boolean(getBearerToken(request.headers));
+    const mobileAuth = isMobileRequest ? await requireMobileCustomer(request) : null;
+    const webAuth = isMobileRequest ? null : await requireCustomerSession();
 
-    if ("error" in auth) {
-      return NextResponse.json({ error: auth.error }, { status: authStatus(auth.error) });
+    if (webAuth && "error" in webAuth) {
+      return NextResponse.json({ error: webAuth.error }, { status: authStatus(webAuth.error) });
     }
+
+    const customerId = mobileAuth?.user.id || (webAuth && "session" in webAuth ? webAuth.session.user.id : null);
+    if (!customerId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
     if (!hasConfiguredMailTransport()) {
       return NextResponse.json({ error: "Email service is not configured." }, { status: 503 });
@@ -46,7 +53,7 @@ export async function POST(_request: Request, { params }: { params: { id: string
     const order = await prisma.order.findFirst({
       where: {
         id: params.id,
-        customerId: auth.session.user.id,
+        customerId,
       },
       include: {
         customer: {
@@ -146,6 +153,9 @@ export async function POST(_request: Request, { params }: { params: { id: string
 
     return NextResponse.json({ success: true, message: "Bill email sent." });
   } catch (error) {
+    if (error instanceof MobileAuthError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error emailing order bill:", error);
     return NextResponse.json({ error: "Failed to email bill." }, { status: 500 });
   }

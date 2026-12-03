@@ -17,6 +17,7 @@ interface VendorStatsResponse {
     isSuspended: boolean;
   };
   stats: {
+    contacts?: Record<string, number>;
     todaysRevenue: number;
     ordersToday: number;
     pendingOrders: number;
@@ -77,6 +78,7 @@ export default function VendorDashboard() {
   }, [t]);
 
   const stats = [
+    ...Object.entries({ SHOP_QR_SCAN: "QR scans today", SHOP_VISIT: "Shop visits today", SHOP_WHATSAPP: "WhatsApp clicks today", SHOP_TIKTOK: "TikTok clicks today" }).map(([key,label]) => ({ label, value: String(data?.stats.contacts?.[key] ?? 0), icon: ShoppingBag, tone: "text-text-primary" })),
     { label: t("todays_revenue"), value: formatPriceNpr(data?.stats.todaysRevenue || 0), icon: CircleDollarSign, tone: "text-fb-pink" },
     { label: t("orders_today"), value: String(data?.stats.ordersToday || 0), icon: ShoppingBag, tone: "text-success" },
     { label: t("pending_orders"), value: String(data?.stats.pendingOrders || 0), icon: Package, tone: "text-fb-pink" },

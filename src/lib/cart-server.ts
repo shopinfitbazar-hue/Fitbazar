@@ -112,6 +112,8 @@ export async function addCustomerCartItem(
   if (!Number.isFinite(quantity) || quantity < 1) {
     return { error: "Quantity must be at least 1", status: 400 as const };
   }
+  const size = body.size?.trim() || null;
+  const color = body.color?.trim() || null;
 
   const product = await prisma.product.findFirst({
     where: {
@@ -125,6 +127,8 @@ export async function addCustomerCartItem(
     select: {
       id: true,
       stock: true,
+      sizes: true,
+      colors: true,
     },
   });
 
@@ -132,12 +136,22 @@ export async function addCustomerCartItem(
     return { error: "Product is not available", status: 404 as const };
   }
 
+  if (product.stock < 1) {
+    return { error: "Product is out of stock", status: 400 as const };
+  }
+  if (size && product.sizes.length && !product.sizes.includes(size)) {
+    return { error: "Selected size is not available", status: 400 as const };
+  }
+  if (color && product.colors.length && !product.colors.includes(color)) {
+    return { error: "Selected color is not available", status: 400 as const };
+  }
+
   const existing = await prisma.cartItem.findFirst({
     where: {
       userId,
       productId: body.productId,
-      size: body.size || null,
-      color: body.color || null,
+      size,
+      color,
     },
     select: {
       id: true,
@@ -146,7 +160,7 @@ export async function addCustomerCartItem(
   });
 
   const nextQuantity = (existing?.quantity || 0) + quantity;
-  if (product.stock > 0 && nextQuantity > product.stock) {
+  if (nextQuantity > product.stock) {
     return { error: "Requested quantity exceeds stock", status: 400 as const };
   }
 
@@ -160,8 +174,8 @@ export async function addCustomerCartItem(
           userId,
           productId: body.productId,
           quantity,
-          size: body.size?.trim() || null,
-          color: body.color?.trim() || null,
+          size,
+          color,
         },
       });
 
@@ -219,7 +233,10 @@ export async function updateCustomerCartItem(userId: string, itemId: string, qua
   if (!isPublicProductStatus(existing.product.status) || !existing.product.vendor.isApproved || existing.product.vendor.isSuspended) {
     return { error: "Product is not available", status: 400 as const };
   }
-  if (existing.product.stock > 0 && quantity > existing.product.stock) {
+  if (existing.product.stock < 1) {
+    return { error: "Product is out of stock", status: 400 as const };
+  }
+  if (quantity > existing.product.stock) {
     return { error: "Requested quantity exceeds stock", status: 400 as const };
   }
 

@@ -4,7 +4,7 @@ import { ProductStatus } from "@prisma/client";
 export const publicVendorVisibilityFilter: Prisma.VendorWhereInput = {
   isApproved: true,
   isSuspended: false,
-  isPartnered: true,
+
 };
 
 export const publicProductVendorFilter: Prisma.VendorWhereInput = {
@@ -13,7 +13,9 @@ export const publicProductVendorFilter: Prisma.VendorWhereInput = {
 };
 
 export const publicProductVisibilityFilter: Prisma.ProductWhereInput = {
-  status: ProductStatus.ACTIVE,
-  isActive: true,
+  OR: [
+    { status: ProductStatus.ACTIVE, isActive: true },
+    { status: ProductStatus.OUT_OF_STOCK },
+  ],
   vendor: publicProductVendorFilter,
 };

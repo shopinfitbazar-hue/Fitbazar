@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import ShopQr from "@/components/ShopQr";
 import Header from "@/components/Header";
 import VendorSidebar from "@/components/VendorSidebar";
 import ProductCard, { type ProductCardProps } from "@/components/ProductCard";
@@ -73,7 +74,7 @@ export default function VendorStorePreviewPage() {
           isFestival: product.isFestivalSale,
           isSale: product.isYearRoundSale || product.discountPct > 0,
           soldCount: product.totalSold || 0,
-          rating: 4.7,
+          rating: undefined,
           reviewCount: 0,
         })),
       });
@@ -93,6 +94,7 @@ export default function VendorStorePreviewPage() {
           subtitle={t("store_preview")}
         />
         <section className="flex-1 p-4 md:p-6">
+          {data && <ShopQr id={data.vendor.id} name={data.vendor.shopName} />}
           <div className="rounded-[8px] bg-card p-5">
             <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>

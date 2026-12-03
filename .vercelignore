@@ -1,0 +1,7 @@
+apps/customer/firebase-service-account*.json
+firebase-debug.log
+.env
+.env.*
+node_modules
+**/node_modules
+.git

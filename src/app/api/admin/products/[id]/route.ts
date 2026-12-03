@@ -7,6 +7,7 @@ import { requireAdminSession } from "@/lib/server-auth";
 import { slugify } from "@/lib/slug";
 import { deriveProductStatus } from "@/lib/product-status";
 import { removeOrDiscontinueProduct } from "@/lib/product-deletion";
+import { notifyWishlistRestock } from "@/lib/restock-alerts";
 import { revalidateStorefrontCache } from "@/lib/storefront-cache";
 
 export const dynamic = "force-dynamic";
@@ -96,6 +97,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         },
       },
     });
+
+    if (
+      (currentProduct.stock <= 0 || currentProduct.status === "OUT_OF_STOCK" || !currentProduct.isActive) &&
+      product.stock > 0 &&
+      product.status === "ACTIVE" &&
+      product.isActive
+    ) {
+      await notifyWishlistRestock(product).catch(() => undefined);
+    }
 
     if (derivedStatus && derivedStatus !== currentProduct.status) {
       const title = derivedStatus === "ACTIVE" ? "Product approved" : "Product status updated";
@@ -220,6 +230,16 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ...(status !== undefined ? { status, isActive: status === "ACTIVE" } : {}),
       },
     });
+
+    if (
+      current &&
+      (current.stock <= 0 || current.status === "OUT_OF_STOCK" || !current.isActive) &&
+      product.stock > 0 &&
+      product.status === "ACTIVE" &&
+      product.isActive
+    ) {
+      await notifyWishlistRestock(product).catch(() => undefined);
+    }
 
     revalidateStorefrontCache();
 

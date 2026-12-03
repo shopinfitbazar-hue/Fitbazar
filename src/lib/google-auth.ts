@@ -21,6 +21,7 @@ export function getGoogleOAuthCallbackUrls(baseUrl: string) {
   const normalizedBaseUrl = baseUrl.replace(/\/$/, "");
   return {
     nextAuthCallback: `${normalizedBaseUrl}/api/auth/callback/google`,
+    mobileCallback: `${normalizedBaseUrl}/api/mobile/v1/auth/google/oauth-callback`,
     loginPage: `${normalizedBaseUrl}/login`,
   };
 }

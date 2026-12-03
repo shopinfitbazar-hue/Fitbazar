@@ -1,23 +1,22 @@
 import type {
   CartItemDto,
+  CartSavingsNudgeDto,
   CheckoutPayloadDto,
   CouponValidationDto,
   CustomerProfileDto,
   DeviceRegistrationPayload,
-  DeliveryAssignmentDto,
-  DeliveryAssignmentStatus,
   MobileAuthResponse,
-  MobileVendorDashboardDto,
+  MobileStorefrontDto,
   NotificationDto,
   OrderDto,
+  PaymentInitiationResponse,
+  PaymentMethodAvailability,
   ProductListResponse,
   PublicProductQuery,
   PublicSearchQuery,
   PublicVendorSummary,
   SearchResponse,
   SupportTicketDto,
-  VendorOrderDto,
-  VendorProductDto,
   WishlistItemDto,
 } from "@fitbazar/shared-types";
 import { toQueryString } from "@fitbazar/shared-utils";
@@ -27,6 +26,7 @@ type AccessTokenProvider = string | null | undefined | (() => string | null | un
 export type FitBazarApiClientOptions = {
   baseUrl: string;
   getAccessToken?: AccessTokenProvider;
+  refreshAccessToken?: () => Promise<string | null | undefined>;
   fetchImpl?: typeof fetch;
 };
 
@@ -70,11 +70,13 @@ function readErrorMessage(payload: unknown, fallback: string) {
 export class FitBazarApiClient {
   private readonly baseUrl: string;
   private readonly getAccessToken?: AccessTokenProvider;
+  private readonly refreshAccessToken?: () => Promise<string | null | undefined>;
   private readonly fetchImpl: typeof fetch;
 
   constructor(options: FitBazarApiClientOptions) {
     this.baseUrl = options.baseUrl;
     this.getAccessToken = options.getAccessToken;
+    this.refreshAccessToken = options.refreshAccessToken;
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
@@ -90,12 +92,31 @@ export class FitBazarApiClient {
       headers.set("Authorization", `Bearer ${token}`);
     }
 
-    const response = await this.fetchImpl(joinUrl(this.baseUrl, path), {
+    let response = await this.fetchImpl(joinUrl(this.baseUrl, path), {
       ...options,
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
-    const payload = await response.json().catch(() => null);
+    let payload = await response.json().catch(() => null);
+
+    if (
+      response.status === 401 &&
+      token &&
+      options.accessToken === undefined &&
+      this.refreshAccessToken &&
+      !path.startsWith("/api/mobile/v1/auth/")
+    ) {
+      const refreshedToken = await this.refreshAccessToken();
+      if (refreshedToken) {
+        headers.set("Authorization", `Bearer ${refreshedToken}`);
+        response = await this.fetchImpl(joinUrl(this.baseUrl, path), {
+          ...options,
+          headers,
+          body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        });
+        payload = await response.json().catch(() => null);
+      }
+    }
 
     if (!response.ok) {
       throw new FitBazarApiError(readErrorMessage(payload, "Request failed"), response.status, payload);
@@ -124,11 +145,23 @@ export class FitBazarApiClient {
     return this.get<ProductListResponse>(`/api/products${toQueryString(query)}`);
   }
 
+  mobileStorefront() {
+    return this.get<MobileStorefrontDto>("/api/mobile/v1/storefront");
+  }
+
+  paymentMethods() {
+    return this.get<{ methods: PaymentMethodAvailability }>("/api/payments/config");
+  }
+
+  initiatePayment(input: CheckoutPayloadDto) {
+    return this.post<PaymentInitiationResponse>("/api/payments/initiate", input);
+  }
+
   search(query: PublicSearchQuery) {
     return this.get<SearchResponse>(`/api/search${toQueryString(query)}`);
   }
 
-  vendors(query: { page?: number; limit?: number } = {}) {
+  vendors(query: { page?: number; limit?: number; version?: string } = {}) {
     return this.get<{ vendors: PublicVendorSummary[]; total: number; page: number; totalPages: number }>(
       `/api/vendors${toQueryString(query)}`,
     );
@@ -172,6 +205,10 @@ export class FitBazarApiClient {
 
   mobileOrders(query: { page?: number; pageSize?: number } = {}) {
     return this.get<{ orders: OrderDto[]; pagination?: unknown }>(`/api/mobile/v1/customer/orders${toQueryString(query)}`);
+  }
+
+  emailMobileOrderBill(orderId: string) {
+    return this.post<{ success: true; message: string }>(`/api/orders/${encodeURIComponent(orderId)}/email-bill`);
   }
 
   mobileCheckout(input: CheckoutPayloadDto) {
@@ -226,6 +263,10 @@ export class FitBazarApiClient {
     return this.get<{ coupon: CouponValidationDto }>(`/api/cart/validate-coupon${toQueryString({ code, subtotal })}`);
   }
 
+  mobileSavingsNudge() {
+    return this.get<{ nudge: CartSavingsNudgeDto }>("/api/mobile/v1/customer/savings-nudge");
+  }
+
   createMobileReview(input: { productId: string; rating: number; comment?: string }) {
     return this.post<{ review: unknown }>("/api/mobile/v1/customer/reviews", input);
   }
@@ -236,6 +277,10 @@ export class FitBazarApiClient {
 
   addMobileWishlistItem(input: { productId: string }) {
     return this.post<{ item: WishlistItemDto }>("/api/mobile/v1/customer/wishlist", input);
+  }
+
+  createMobileRestockAlert(input: { productId: string }) {
+    return this.post<{ success: true }>("/api/mobile/v1/customer/restock-alerts", input);
   }
 
   removeMobileWishlistItem(idOrProductId: string) {
@@ -272,53 +317,6 @@ export class FitBazarApiClient {
   registerDevice(input: DeviceRegistrationPayload) {
     return this.post<{ deviceToken: DeviceRegistrationPayload & { id: string; userId: string; lastSeenAt: string | Date } }>(
       "/api/mobile/v1/devices",
-      input,
-    );
-  }
-
-  mobileDeliveryAssignments(query: { page?: number; pageSize?: number; status?: string; activeOnly?: boolean } = {}) {
-    return this.get<{ assignments: DeliveryAssignmentDto[]; pagination?: unknown }>(
-      `/api/mobile/v1/delivery/assignments${toQueryString(query)}`,
-    );
-  }
-
-  mobileVendorDashboard() {
-    return this.get<MobileVendorDashboardDto>("/api/mobile/v1/vendor/dashboard");
-  }
-
-  mobileVendorProducts(query: { page?: number; pageSize?: number; q?: string } = {}) {
-    return this.get<{ products: VendorProductDto[]; pagination?: unknown }>(
-      `/api/mobile/v1/vendor/products${toQueryString(query)}`,
-    );
-  }
-
-  createMobileVendorProduct(input: {
-    name: string;
-    description: string;
-    category: string;
-    price: number;
-    compareAtPrice?: number;
-    stock?: number;
-    sizes?: string[];
-    colors?: string[];
-    tags?: string[];
-    images: string[];
-  }) {
-    return this.post<{ product: VendorProductDto }>("/api/mobile/v1/vendor/products", input);
-  }
-
-  mobileVendorOrders(query: { page?: number; pageSize?: number; status?: string; q?: string } = {}) {
-    return this.get<{ orders: VendorOrderDto[]; pagination?: unknown }>(
-      `/api/mobile/v1/vendor/orders${toQueryString(query)}`,
-    );
-  }
-
-  updateMobileDeliveryStatus(
-    assignmentId: string,
-    input: { status: DeliveryAssignmentStatus; note?: string; failureReason?: string; proofImageUrl?: string; location?: unknown },
-  ) {
-    return this.patch<{ assignment: DeliveryAssignmentDto }>(
-      `/api/mobile/v1/delivery/assignments/${encodeURIComponent(assignmentId)}/status`,
       input,
     );
   }

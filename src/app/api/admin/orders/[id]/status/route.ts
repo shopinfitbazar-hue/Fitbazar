@@ -2,6 +2,7 @@ import { OrderStatus } from "@prisma/client";
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/server-auth";
+import { sendCustomerMobilePush } from "@/lib/mobile-push";
 
 export const dynamic = "force-dynamic";
 
@@ -62,6 +63,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
           link: "/vendor/orders",
         },
       ],
+    }).catch(() => undefined);
+    await sendCustomerMobilePush([order.customerId], {
+      title: "Order status updated",
+      body: `Your order ${order.orderNumber} is now ${readableStatus}.`,
+      link: "/orders",
+      type: "ORDER",
     }).catch(() => undefined);
 
     return NextResponse.json({ order: updatedOrder });

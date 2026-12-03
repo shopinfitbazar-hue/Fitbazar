@@ -137,7 +137,10 @@ export async function POST(request: Request) {
     const product = await prisma.product.findFirst({
       where: {
         id: body.productId,
-        status: "ACTIVE",
+        OR: [
+          { status: "ACTIVE", isActive: true },
+          { status: "OUT_OF_STOCK" },
+        ],
         vendor: {
           isApproved: true,
           isSuspended: false,

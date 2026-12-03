@@ -1,0 +1,59 @@
+import { useEffect, useRef } from "react";
+import { ActivityIndicator, StyleSheet, Text, View } from "react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { useQueryClient } from "@tanstack/react-query";
+import { useFeedback } from "@/components/FeedbackToast";
+import { useAuthStore } from "@/state/auth";
+import { colors, spacing } from "@/styles/theme";
+
+function firstParam(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+export default function GoogleAuthCallbackScreen() {
+  const params = useLocalSearchParams<{ code?: string; error?: string }>();
+  const handled = useRef(false);
+  const queryClient = useQueryClient();
+  const loginWithGoogleCode = useAuthStore((state) => state.loginWithGoogleCode);
+  const showFeedback = useFeedback();
+
+  useEffect(() => {
+    if (handled.current) return;
+    handled.current = true;
+
+    const code = firstParam(params.code);
+    const error = firstParam(params.error);
+
+    async function complete() {
+      try {
+        if (error) throw new Error(error);
+        if (!code) throw new Error("Google did not return a login code.");
+
+        await loginWithGoogleCode(code);
+        await Promise.all([
+          queryClient.invalidateQueries({ queryKey: ["mobile-cart"] }),
+          queryClient.invalidateQueries({ queryKey: ["mobile-wishlist"] }),
+          queryClient.invalidateQueries({ queryKey: ["mobile-orders"] }),
+        ]);
+        router.replace("/");
+      } catch (caught) {
+        showFeedback(caught instanceof Error ? caught.message : "Google sign-in failed. Please try again.", "error");
+        router.replace("/login");
+      }
+    }
+
+    void complete();
+  }, [loginWithGoogleCode, params.code, params.error, queryClient, showFeedback]);
+
+  return (
+    <View style={styles.screen}>
+      <ActivityIndicator color={colors.gold} />
+      <Text style={styles.text}>Signing you in with Google...</Text>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: { flex: 1, alignItems: "center", justifyContent: "center", gap: spacing.md, backgroundColor: colors.paper, padding: spacing.xl },
+  text: { color: colors.ink, fontWeight: "900" },
+});

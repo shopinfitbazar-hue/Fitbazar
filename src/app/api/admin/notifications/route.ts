@@ -2,15 +2,16 @@ import { NextResponse } from "next/server";
 import { buildAbsoluteAppUrl } from "@/lib/app-url";
 import {
   buildBroadcastRecipientReport,
-  escapeHtml,
   getRecipientNotificationLink,
   normalizeBroadcastAudience,
   normalizeBroadcastLink,
   validateBroadcastContent,
 } from "@/lib/admin-notifications";
+import { renderAdminBroadcastEmail } from "@/lib/email-templates";
 import { hasConfiguredMailTransport, sendMail } from "@/lib/mailer";
 import { prisma } from "@/lib/prisma";
 import { requireAdminSession } from "@/lib/server-auth";
+import { sendCustomerMobilePush } from "@/lib/mobile-push";
 
 export const dynamic = "force-dynamic";
 
@@ -65,6 +66,14 @@ export async function POST(request: Request) {
       })),
     });
 
+    const customerIds = recipients.filter((recipient) => recipient.role === "CUSTOMER").map((recipient) => recipient.id);
+    const mobilePush = await sendCustomerMobilePush(customerIds, {
+      title,
+      body: message,
+      link,
+      type: "ADMIN",
+    }).catch(() => ({ sent: 0, attempted: 0, failed: 0 }));
+
     const recipientReport = buildBroadcastRecipientReport(recipients);
 
     let emailed = 0;
@@ -75,18 +84,12 @@ export async function POST(request: Request) {
           to: recipient.email,
           subject: title,
           text: message,
-          html: `
-            <div style="font-family: Arial, sans-serif; color: #282C3F;">
-              <h2>${escapeHtml(title)}</h2>
-              <p>Hello ${escapeHtml(recipient.name || "there")},</p>
-              <p>${escapeHtml(message).replace(/\n/g, "<br />")}</p>
-              <p style="margin-top: 16px;">
-                <a href="${buildAbsoluteAppUrl(recipientLink)}" style="display:inline-block;background:#ff3f6c;color:#fff;text-decoration:none;padding:12px 18px;border-radius:8px;">
-                  Open Fit Bazar
-                </a>
-              </p>
-            </div>
-          `,
+          html: renderAdminBroadcastEmail({
+            name: recipient.name,
+            title,
+            message,
+            actionUrl: buildAbsoluteAppUrl(recipientLink),
+          }),
         });
 
         if (emailResult.delivered) {
@@ -101,6 +104,13 @@ export async function POST(request: Request) {
       success: true,
       notified: recipients.length,
       emailed,
+      pushed: mobilePush.sent,
+      pushAttempted: mobilePush.attempted,
+      pushFailed: mobilePush.failed,
+      pushWarning:
+        customerIds.length > 0 && mobilePush.attempted === 0
+          ? "The notification was saved in customer inboxes, but no customer phones are registered for push yet."
+          : undefined,
       recipients: recipientReport,
       privacy: "Emails are sent one recipient at a time. Customers and vendors cannot see the other recipients.",
     });

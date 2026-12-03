@@ -816,6 +816,10 @@ export default function AdminDashboard() {
         error?: string;
         notified?: number;
         emailed?: number;
+        pushed?: number;
+        pushAttempted?: number;
+        pushFailed?: number;
+        pushWarning?: string;
         recipients?: BroadcastRecipient[];
         privacy?: string;
       };
@@ -827,7 +831,8 @@ export default function AdminDashboard() {
 
       setBroadcastRecipients(result.recipients || []);
       setMessage(
-        `Notification sent to ${result.notified || 0} account${result.notified === 1 ? "" : "s"}${result.emailed ? ` and emailed privately to ${result.emailed}` : ""}.`,
+        result.pushWarning ||
+          `Notification saved for ${result.notified || 0} account${result.notified === 1 ? "" : "s"}; pushed to ${result.pushed || 0} phone${result.pushed === 1 ? "" : "s"}${result.pushFailed ? ` (${result.pushFailed} push failed)` : ""}${result.emailed ? ` and emailed privately to ${result.emailed}` : ""}.`,
       );
       setBroadcastDraft((current) => ({ ...current, title: "", message: "" }));
     } finally {

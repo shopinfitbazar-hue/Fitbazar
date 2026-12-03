@@ -3,15 +3,10 @@
     "name": "FitBazar",
     "slug": "fitbazar-customer",
     "scheme": "fitbazar",
-    "version": "0.1.0",
+    "version": "0.1.11",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#F6F7F9"
-    },
     "assetBundlePatterns": [
       "**/*"
     ],
@@ -21,6 +16,7 @@
     },
     "android": {
       "package": "com.fitbazar.customer",
+      "versionCode": 12,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#101827"
@@ -30,11 +26,28 @@
       "expo-router",
       "expo-secure-store",
       "expo-notifications",
-      "expo-image"
+      "expo-image",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F6F7F9",
+          "image": "./assets/splash.png",
+          "imageWidth": 220,
+          "resizeMode": "contain"
+        }
+      ],
+      "./plugins/withAndroidReleaseSize",
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow FitBazar to use Face ID to protect your account."
+        }
+      ]
     ],
     "extra": {
       "apiBaseUrl": "https://www.fit-bazar.com",
-      "sentryDsn": "",
+      "googleWebClientId": "838293014139-1bd6h947h4qd4odk4kgifi1tdi2o15qc.apps.googleusercontent.com",
       "router": {},
       "eas": {
         "projectId": "576f3b2e-6267-4496-9110-7da36ff4fb4e"

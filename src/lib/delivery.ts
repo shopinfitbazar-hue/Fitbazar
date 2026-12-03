@@ -1,5 +1,6 @@
 import { DeliveryAssignmentStatus, OrderStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
+import { sendCustomerMobilePush } from "@/lib/mobile-push";
 
 export const DELIVERY_STATUS_TRANSITIONS: Partial<Record<DeliveryAssignmentStatus, DeliveryAssignmentStatus[]>> = {
   ASSIGNED: [DeliveryAssignmentStatus.PICKUP_CONFIRMED, DeliveryAssignmentStatus.FAILED, DeliveryAssignmentStatus.CANCELLED],
@@ -62,5 +63,11 @@ export async function notifyDeliveryStatus(input: {
         link: "/vendor/orders",
       },
     ],
+  }).catch(() => undefined);
+  await sendCustomerMobilePush([input.customerId], {
+    title: "Delivery status updated",
+    body: `Your order ${input.orderNumber} is now ${readableStatus}.`,
+    link: "/orders",
+    type: "DELIVERY",
   }).catch(() => undefined);
 }
