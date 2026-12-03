@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Header from "@/components/Header";
@@ -214,7 +215,7 @@ export default async function VendorStorePage({
   const q = String(paramsQuery.q || "").trim().slice(0, 80);
   const page = Math.min(10000, Math.max(1, parseInt(paramsQuery.page || "1", 10) || 1));
   const pageUrl = (p: number) => "?" + new URLSearchParams({ q, sort, ...(category ? { category } : {}), page: String(p) }) + "#products";
-  const lang = "en" as Language;
+  const lang: Language = (await cookies()).get("fitbazar_lang")?.value === "ne" ? "ne" : "en";
   const data = await getCachedVendorStore(vendorSlug, category, sort, q, page);
   const vendor = data?.vendor;
 
@@ -300,9 +301,9 @@ export default async function VendorStorePage({
 
           <form className="flex flex-wrap items-center gap-2 px-4 pb-3">
             {category && <input type="hidden" name="category" value={category} />}
-            <input aria-label="Search this shop" placeholder="Search this shop" name="q" defaultValue={q} maxLength={80} />
-            <select aria-label="Sort products" name="sort" defaultValue={sort}><option value="popular">Bestsellers</option><option value="newest">New arrivals</option><option value="price_asc">Price low to high</option><option value="price_desc">Price high to low</option></select>
-            <button className="btn-ghost">Search</button>
+            <input aria-label="Search this shop" placeholder={lang === "ne" ? "यो पसलमा खोज्नुहोस्" : "Search this shop"} name="q" defaultValue={q} maxLength={80} />
+            <select aria-label="Sort products" name="sort" defaultValue={sort}><option value="popular">{lang === "ne" ? "धेरै बिकेका" : "Bestsellers"}</option><option value="newest">{t("new_arrivals", lang)}</option><option value="price_asc">Price low to high</option><option value="price_desc">Price high to low</option></select>
+            <button className="btn-ghost">{t("search_label", lang)}</button>
           </form>
           {products.length ? (
             <div className="grid grid-cols-2 gap-2 bg-page sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
@@ -324,8 +325,8 @@ export default async function VendorStorePage({
         </section>
 
         <nav aria-label="Shop catalogue pages" className="flex gap-3">
-          {page > 1 && <Link className="btn-ghost" href={pageUrl(page - 1)}>Previous page</Link>}
-          {data.products.length > 48 && <Link className="btn-ghost" href={pageUrl(page + 1)}>Next page</Link>}
+          {page > 1 && <Link className="btn-ghost" href={pageUrl(page - 1)}>{lang === "ne" ? "अघिल्लो पृष्ठ" : "Previous page"}</Link>}
+          {data.products.length > 48 && <Link className="btn-ghost" href={pageUrl(page + 1)}>{lang === "ne" ? "अर्को पृष्ठ" : "Next page"}</Link>}
         </nav>
         <VendorReviewSection
           vendorId={vendor.id}

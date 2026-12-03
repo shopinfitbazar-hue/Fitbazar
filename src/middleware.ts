@@ -134,9 +134,11 @@ function getRateLimit(path: string) {
 function pruneRateLimitBuckets(now: number) {
   if (rateLimitBuckets.size < MAX_RATE_LIMIT_BUCKETS) return;
 
-  for (const [key, bucket] of Array.from(rateLimitBuckets.entries())) {
-    if (bucket.resetAt <= now) rateLimitBuckets.delete(key);
-    if (rateLimitBuckets.size < MAX_RATE_LIMIT_BUCKETS) return;
+  const entries = rateLimitBuckets.entries();
+  while (rateLimitBuckets.size >= MAX_RATE_LIMIT_BUCKETS) {
+    const entry = entries.next();
+    if (entry.done || entry.value[1].resetAt > now) break;
+    rateLimitBuckets.delete(entry.value[0]);
   }
 }
 
@@ -146,10 +148,12 @@ function rateLimit(req: NextRequest, path: string, requestId: string) {
   const now = Date.now();
   const limit = getRateLimit(path);
   const ip = getRequestIp(req);
-  const bucketKey = `${ip}:${path.startsWith("/api") ? path.split("/").slice(0, 3).join("/") : "page"}`;
+  const bucketKey = `${ip}:${limit}:${path.startsWith("/api") ? path.split("/").slice(0, 3).join("/") : "page"}`;
   const bucket = rateLimitBuckets.get(bucketKey);
 
   if (!bucket || bucket.resetAt <= now) {
+    // Reinsert renewed windows so iteration stays ordered by expiry.
+    if (bucket) rateLimitBuckets.delete(bucketKey);
     pruneRateLimitBuckets(now);
     rateLimitBuckets.set(bucketKey, {
       count: 1,
@@ -199,6 +203,7 @@ export async function middleware(req: NextRequest) {
   const token = await getToken({ req, secret: process.env.NEXTAUTH_SECRET });
 
   if (!token) {
+    if (path.startsWith("/api/")) return secureResponse(NextResponse.json({ error: "Unauthorized" }, { status: 401 }), path, requestId);
     return redirectToLogin(req, requestId);
   }
 

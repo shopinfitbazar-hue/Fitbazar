@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { Activity, BadgePercent, BellRing, CalendarDays, CheckCircle2, ChevronLeft, ChevronRight, CircleDollarSign, Clock3, Gauge, LayoutDashboard, MousePointerClick, Package, RefreshCw, Search, Send, ShoppingCart, Smartphone, Star, UserCheck, Users } from "lucide-react";
-import Header from "@/components/Header";
 import AdminSidebar from "@/components/AdminSidebar";
 import CloudinaryImageUploader from "@/components/CloudinaryImageUploader";
 import ImagePreviewStrip from "@/components/ImagePreviewStrip";
@@ -1117,8 +1116,8 @@ export default function AdminDashboard() {
 
   return (
     <main className="bg-page">
-      <Header />
-      <div className="mx-auto flex max-w-site gap-4 px-4 py-5">
+      <header className="flex flex-wrap items-center justify-between gap-3 border-b bg-card px-4 py-3"><strong>Fit Bazar · {t("admin_panel")}</strong><a className="btn-ghost" href="/">{t("home")}</a></header>
+      <div className="mx-auto flex max-w-site flex-col gap-3 px-4 py-4 lg:flex-row">
         <AdminSidebar activeSection={activeSection} />
 
         <section className="min-w-0 flex-1">

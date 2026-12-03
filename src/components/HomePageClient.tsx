@@ -141,7 +141,7 @@ export default function HomePageClient({
   festival,
   hero,
 }: HomePageClientProps) {
-  const { t } = useLanguage();
+  const { t, lang } = useLanguage();
   const [activeBanner, setActiveBanner] = useState(0);
   const [countdown, setCountdown] = useState<string | null>(null);
 
@@ -208,10 +208,10 @@ export default function HomePageClient({
     { label: "Authentic Shops", detail: "Approved sellers", icon: BadgeCheck },
   ];
   return (
-    <div className="container py-6">
+    <div className="container py-3">
       <section className="section">
         <div className="hero-shell overflow-hidden rounded-[8px]">
-          <div className="relative h-[230px] bg-[#e9edf2] sm:h-[320px] lg:h-[420px]">
+          <div className="relative h-[160px] bg-[#e9edf2] sm:h-[225px] lg:h-[290px]">
             {banners.length ? (
               <SmartImage
                 src={activeBannerItem?.imageUrl}
@@ -272,14 +272,11 @@ export default function HomePageClient({
             ) : null}
           </div>
 
-          <div className="relative z-[3] bg-[#101827] px-5 py-5 sm:px-6 sm:py-6 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:px-8">
+          <div className="relative z-[3] bg-[#101827] px-4 py-3 sm:px-6 sm:py-4 lg:flex lg:items-center lg:justify-between lg:gap-8 lg:px-8">
             <div className="max-w-[44rem]">
               <h1 className="text-[1.6rem] font-black leading-[1.18] text-white sm:text-[2rem] lg:text-[2.45rem]">{activeBannerItem?.title || hero.title}</h1>
-              <p className="mt-2 max-w-[38rem] text-[0.86rem] leading-5 text-white/[0.72] sm:text-[0.95rem] sm:leading-6">
-                {hero.subtitle}
-              </p>
             </div>
-            <div className="mt-5 flex flex-wrap gap-3 lg:mt-0 lg:flex-none">
+            <div className="mt-3 flex flex-wrap gap-2 lg:mt-0 lg:flex-none">
               <Link
                 href={hero.primaryHref}
                 className="inline-flex min-h-11 items-center justify-center rounded-[6px] bg-[#d7ad72] px-5 text-[13px] font-bold text-[#101827] hover:bg-[#e2c08f]"
@@ -298,7 +295,7 @@ export default function HomePageClient({
       </section>
 
       {creators.length > 0 && <section id="creators" className="section scroll-mt-24">
-        <h2>Creator galleries</h2>
+        <h2>{t("creator_galleries")}</h2>
         <div className="flex gap-4 overflow-x-auto py-3">{creators.map(shop => <article key={shop.id} className="w-64 shrink-0">
           <div className="grid grid-cols-2 gap-1">{shop.products.slice(0,2).map(product => <Link key={product.slug} href={`/products/${product.slug}`} aria-label={product.name}>
             <img src={product.images[0]} alt={product.name} loading="lazy" className="aspect-[3/4] w-full rounded object-cover" />
@@ -309,9 +306,7 @@ export default function HomePageClient({
       <section className="section">
         <div className="section-shell">
           <SectionHeading
-            eyebrow="Browse"
-            title="Shop by mood, category, and occasion"
-            subtitle="Find everyday wear, festive looks, and local store picks in a few quick taps."
+            title={t("categories")}
           />
           <div className="flex gap-4 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden">
             {displayCategories.map((category, index) => {
@@ -340,14 +335,14 @@ export default function HomePageClient({
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_360px]">
           {[
             {
-              eyebrow: "Men's Collection",
-              title: "Sharp daily fits",
+              eyebrow: lang === "ne" ? "पुरुष सङ्ग्रह" : "Men's collection",
+              title: lang === "ne" ? "दैनिक पहिरन" : "Everyday wear",
               href: "/collections/mens-fashion-nepal",
               image: mostPopular[0]?.images?.[0] || activeBannerItem?.imageUrl,
             },
             {
-              eyebrow: "Women's Collection",
-              title: "Festive to everyday",
+              eyebrow: lang === "ne" ? "महिला सङ्ग्रह" : "Women's collection",
+              title: lang === "ne" ? "चाडपर्वका पहिरन" : "Occasion wear",
               href: "/collections/womens-fashion-nepal",
               image: mostPopular[1]?.images?.[0] || activeBannerItem?.imageUrl,
             },
@@ -368,7 +363,7 @@ export default function HomePageClient({
               <div className="absolute inset-y-0 left-0 flex max-w-[16rem] flex-col justify-center p-5">
                 <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-white/76">{item.eyebrow}</p>
                 <h2 className="mt-2 text-[1.45rem] leading-tight text-white">{item.title}</h2>
-                <span className="mt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-white">Shop now</span>
+                <span className="mt-4 text-[12px] font-semibold uppercase tracking-[0.08em] text-white">{t("shop_now")}</span>
               </div>
             </Link>
           ))}
@@ -387,9 +382,7 @@ export default function HomePageClient({
       <section className="section">
         <div className="section-shell">
           <SectionHeading
-            eyebrow="Trending"
-            title="Most Popular Right Now"
-            subtitle="सबैभन्दा लोकप्रिय"
+            title={t("popular_products")}
             actionHref="/products?sort=popularity"
           />
           <div className={productGridClass}>
@@ -404,9 +397,7 @@ export default function HomePageClient({
         <section className="section">
           <div className="section-shell">
             <SectionHeading
-              eyebrow="All Shops"
-              title="Fresh Finds From Every Approved Store"
-              subtitle="New drops, daily essentials, and fresh styles gathered across FitBazar."
+              title={t("new_arrivals")}
               actionHref="/products"
               actionLabel={t("view_all")}
             />
@@ -424,11 +415,11 @@ export default function HomePageClient({
           <div className="section-shell">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-3">
-              <span className="badge badge-pink">Festival Sale</span>
-              <h2>{festival.name}</h2>
+              <span className="badge badge-pink">{t("festival_sale")}</span>
+              <h2>{lang === "ne" ? festival.nameNp || festival.name : festival.name}</h2>
               <span className="text-[13px] font-mono text-text-secondary">{countdown ?? "Ends soon"}</span>
               </div>
-              <p className="text-sm text-text-secondary">{festival.nameNp}</p>
+
             </div>
             <div className={productGridClass}>
               {festivalProducts.map((product) => (
@@ -442,8 +433,8 @@ export default function HomePageClient({
       <section className="section">
         <div className="section-shell">
           <div className="mb-5 flex items-center gap-3">
-            <h2>Always On Sale</h2>
-            <span className="badge badge-green">Live</span>
+            <h2>{t("all_year_sale")}</h2>
+
           </div>
           <div className={productGridClass}>
             {yearRoundProducts.map((product) => (
@@ -456,8 +447,7 @@ export default function HomePageClient({
       <section className="section">
         <div className="section-shell">
           <SectionHeading
-            eyebrow="Offers"
-            title="Up to 50% Off — Special Picks"
+            title={t("offers")}
             actionHref="/collections/sale"
             actionLabel={t("view_all")}
           />
@@ -474,9 +464,7 @@ export default function HomePageClient({
       <section className="section">
         <div className="section-shell">
           {vendors.length > 0 && <SectionHeading
-            eyebrow="Marketplace"
             title={t("partnered_shops")}
-            subtitle={t("top_shops_intro")}
           />}
           <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
             {vendors.map((vendor) => (
@@ -484,7 +472,7 @@ export default function HomePageClient({
             ))}
           </div>
           {newShops.length > 0 && <>
-            <h2 className="mt-6 mb-3">Recently added shops</h2>
+            <h2 className="mt-6 mb-3">{t("recent_shops")}</h2>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {newShops.map(shop => <VendorCard key={shop.id} {...shop} />)}
             </div>

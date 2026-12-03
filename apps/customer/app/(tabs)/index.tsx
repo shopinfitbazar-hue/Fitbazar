@@ -185,9 +185,7 @@ export default function HomeScreen() {
         </View>
         <View style={styles.heroCopy}>
           <View style={styles.heroCopyText}>
-            <Text style={styles.heroEyebrow}>{settings?.heroEyebrow || "Premium Collection"}</Text>
             <Text numberOfLines={2} style={styles.heroTitle}>{banner?.title || settings?.heroTitle || "Discover Style That Defines You"}</Text>
-            <Text numberOfLines={2} style={styles.heroBody}>{settings?.heroSubtitle || "Premium quality products for every occasion."}</Text>
           </View>
           <View style={styles.heroButton}><Text style={styles.heroButtonText}>{settings?.heroPrimaryLabel || "Shop Now"}</Text><Ionicons name="arrow-forward" size={14} color={colors.ink} /></View>
         </View>
@@ -282,14 +280,14 @@ const styles = StyleSheet.create({
   search: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: spacing.sm, borderRadius: radius.sm, backgroundColor: colors.mist, paddingHorizontal: spacing.md },
   searchText: { flex: 1, color: colors.inkMuted, fontSize: 12 },
   hero: { overflow: "hidden", borderWidth: 1, borderColor: "rgba(185,135,69,0.35)", borderRadius: radius.md, backgroundColor: colors.ink, ...shadow },
-  heroMedia: { height: 184, overflow: "hidden", backgroundColor: "#EDE3D7" },
+  heroMedia: { height: 150, overflow: "hidden", backgroundColor: "#EDE3D7" },
   heroImage: { width: "100%", height: "100%" },
   heroImageFade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 70, backgroundColor: "rgba(16,24,39,0.16)" },
   heroFallback: { flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.mist },
   heroBadge: { position: "absolute", left: spacing.md, top: spacing.md, minHeight: 28, flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 999, backgroundColor: "rgba(16,24,39,0.82)", paddingHorizontal: 10 },
   heroBadgeText: { color: colors.surface, fontSize: 10, fontWeight: "900" },
   heroCopy: { flexDirection: "row", alignItems: "center", gap: spacing.sm, padding: spacing.md, backgroundColor: colors.ink },
-  heroCopyText: { flex: 1, gap: 4 },
+  heroCopyText: { minWidth: 0, flex: 1, gap: 4 },
   heroEyebrow: { color: colors.gold, fontSize: 10, fontWeight: "900", textTransform: "uppercase" },
   heroTitle: { color: colors.surface, fontSize: 18, fontWeight: "900", lineHeight: 23 },
   heroBody: { color: "rgba(255,255,255,0.72)", fontSize: 11, lineHeight: 16 },

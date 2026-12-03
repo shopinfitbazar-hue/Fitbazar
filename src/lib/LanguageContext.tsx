@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
 import { Language, t as translate } from "@/lib/translations";
 
@@ -24,6 +25,7 @@ export function LanguageProvider({
   children: React.ReactNode;
   initialLang?: Language;
 }) {
+  const router = useRouter();
   const [lang, setLangState] = useState<Language>(initialLang);
 
   useEffect(() => {
@@ -38,7 +40,8 @@ export function LanguageProvider({
     localStorage.setItem("fitbazar_lang", newLang);
     document.cookie = `${LANGUAGE_COOKIE_NAME}=${newLang}; path=/; max-age=${60 * 60 * 24 * 365}; samesite=lax`;
     document.documentElement.lang = newLang;
-  }, []);
+    router.refresh();
+  }, [router]);
 
   useEffect(() => {
     document.documentElement.lang = lang;

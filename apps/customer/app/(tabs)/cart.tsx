@@ -129,11 +129,11 @@ export default function CartScreen() {
 
       {items.length ? <View style={styles.summary}>
         <View style={styles.row}><Text style={styles.label}>Subtotal</Text><Text style={styles.value}>{money(subtotal)}</Text></View>
-        <View style={styles.row}><Text style={styles.label}>Shipping</Text><Text style={styles.free}>Calculated at checkout</Text></View>
+        <View style={styles.row}><Text style={styles.label}>Shipping</Text><Text style={styles.free}>At checkout</Text></View>
         <View style={styles.totalRow}><Text style={styles.totalLabel}>Total</Text><Text style={styles.totalValue}>{money(subtotal)}</Text></View>
       </View> : null}
 
-      <PrimaryButton disabled={!items.length} onPress={() => router.push("/checkout")}>Proceed to Checkout</PrimaryButton>
+      <PrimaryButton disabled={!items.length} onPress={() => router.push("/checkout")}>Checkout</PrimaryButton>
       <Pressable accessibilityRole="button" onPress={() => router.push("/search")} style={styles.continueButton}><Text style={styles.continueText}>Continue Shopping</Text></Pressable>
     </Screen>
   );
@@ -147,13 +147,13 @@ const styles = StyleSheet.create({
   list: { gap: spacing.sm },
   item: { flexDirection: "row", gap: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.line, backgroundColor: colors.surface, paddingVertical: spacing.md },
   itemImage: { width: 76, height: 92, borderRadius: radius.sm, backgroundColor: colors.mist },
-  itemBody: { flex: 1, justifyContent: "space-between", gap: spacing.xs },
+  itemBody: { minWidth: 0, flex: 1, justifyContent: "space-between", gap: spacing.xs },
   itemName: { color: colors.ink, fontSize: 14, fontWeight: "900", lineHeight: 20 },
   itemMeta: { color: colors.inkMuted, fontSize: 11 },
-  itemFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
+  itemFooter: { flexWrap: "wrap", flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   itemPrice: { color: colors.ink, fontSize: 15, fontWeight: "900" },
-  quantityControl: { height: 34, flexDirection: "row", alignItems: "center", overflow: "hidden", borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm },
-  quantityButton: { width: 32, height: 32, alignItems: "center", justifyContent: "center" },
+  quantityControl: { minHeight: 40, flexDirection: "row", alignItems: "center", overflow: "hidden", borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm },
+  quantityButton: { width: 38, minHeight: 38, alignItems: "center", justifyContent: "center" },
   quantityText: { minWidth: 24, color: colors.ink, fontWeight: "900", textAlign: "center" },
   saveButton: { minHeight: 30, flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: spacing.xs },
   saveText: { color: colors.goldDark, fontSize: 12, fontWeight: "800" },

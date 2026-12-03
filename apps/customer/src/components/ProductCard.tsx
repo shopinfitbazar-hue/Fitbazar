@@ -1,7 +1,6 @@
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
-import Ionicons from "@expo/vector-icons/Ionicons";
 import type { PublicProductSummary } from "@fitbazar/shared-types";
 import { money } from "@/utils/format";
 import { colors, radius, shadow, spacing } from "@/styles/theme";
@@ -24,7 +23,6 @@ export function ProductCard({ product, compact = false, fill = false }: { produc
         {isOutOfStock ? <View style={styles.stockScrim} /> : null}
         {product.discountPct ? <View style={styles.saleBadge}><Text style={styles.saleText}>-{product.discountPct}%</Text></View> : null}
         {isOutOfStock ? <View style={styles.stockBadge}><Text style={styles.stockBadgeText}>OUT OF STOCK</Text></View> : null}
-        <View style={styles.heart}><Ionicons name="heart-outline" size={17} color={colors.ink} /></View>
       </View>
       <View style={styles.body}>
         <Text numberOfLines={2} style={styles.name}>
@@ -35,7 +33,7 @@ export function ProductCard({ product, compact = false, fill = false }: { produc
         </Text>
         <View style={styles.priceRow}>
           <Text style={styles.price}>{money(product.price)}</Text>
-          {product.compareAtPrice ? <Text style={styles.compare}>{money(product.compareAtPrice)}</Text> : null}
+          {product.compareAtPrice && product.compareAtPrice > product.price ? <Text style={styles.compare}>{money(product.compareAtPrice)}</Text> : null}
         </View>
       </View>
     </Pressable>
@@ -63,7 +61,7 @@ const styles = StyleSheet.create({
   },
   image: {
     width: "100%",
-    aspectRatio: 0.9,
+    aspectRatio: 1,
     backgroundColor: colors.mist,
   },
   media: { position: "relative" },
@@ -74,14 +72,14 @@ const styles = StyleSheet.create({
   },
   body: {
     gap: spacing.xs,
-    padding: spacing.md,
+    padding: spacing.sm,
   },
   name: {
-    minHeight: 40,
+    minHeight: 36,
     color: colors.ink,
     fontSize: 14,
     fontWeight: "800",
-    lineHeight: 20,
+    lineHeight: 18,
   },
   vendor: {
     color: colors.inkMuted,
@@ -89,6 +87,7 @@ const styles = StyleSheet.create({
   },
   priceRow: {
     minHeight: 22,
+    flexWrap: "wrap",
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.sm,

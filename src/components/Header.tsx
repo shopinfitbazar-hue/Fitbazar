@@ -64,14 +64,6 @@ const categoryIconMap: Record<FashionCategoryIconKey, LucideIcon> = {
   sale: Tag,
 };
 
-const searchSuggestions = [
-  "Pashmina shawl",
-  "Kurta set",
-  "Sports jacket",
-  "Wedding ethnic wear",
-  "Sneakers",
-  "India delivery launch",
-];
 
 type HeaderSessionUser = {
   id?: string;
@@ -94,6 +86,27 @@ export default function Header() {
   const [showCategoryMenu, setShowCategoryMenu] = useState(false);
   const [query, setQuery] = useState("");
   const [searchFocused, setSearchFocused] = useState(false);
+  const [matches, setMatches] = useState<{name: string; slug: string}[]>([]);
+  useEffect(() => {
+    setMatches([]);
+    const term = query.trim();
+    if (!searchFocused || term.length < 2) return;
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      try {
+        const response = await fetch("/api/search?q=" + encodeURIComponent(term) + "&limit=4", {signal:controller.signal});
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!controller.signal.aborted) setMatches(data.products ?? []);
+      } catch { /* Submitting the search remains available offline. */ }
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [query, searchFocused]);
+  const suggestionList = searchFocused && matches.length > 0 && <div className="absolute inset-x-0 top-full z-50 mt-1 rounded-md border border-border-light bg-card shadow-md" onBlur={event => {
+    if (!event.currentTarget.contains(event.relatedTarget)) setSearchFocused(false);
+  }}>
+    {matches.map(product => <Link key={product.slug} href={`/products/${product.slug}`} onMouseDown={event => event.preventDefault()} onClick={() => setSearchFocused(false)} className="block truncate px-3 py-3 text-sm hover:bg-[var(--bg-hover)]">{product.name}</Link>)}
+  </div>;
   const [activeCategory, setActiveCategory] = useState("");
   const [saleLinkActive, setSaleLinkActive] = useState(false);
   const [loginCallbackUrl, setLoginCallbackUrl] = useState("/");
@@ -409,31 +422,14 @@ export default function Header() {
                   onChange={(event) => setQuery(event.target.value)}
                   onFocus={() => setSearchFocused(true)}
                   onBlur={() => window.setTimeout(() => setSearchFocused(false), 120)}
-                  placeholder={t("search")}
+                  aria-label={t("search")} placeholder={t("search")}
                   className="min-w-0 flex-1 !border-none !bg-transparent !px-4 !py-0 !shadow-none focus:!border-none focus:!shadow-none"
                 />
-                <button type="submit" className="flex h-10 w-11 shrink-0 items-center justify-center bg-[#101827] text-white">
+                <button type="submit" aria-label={t("search_label")} className="flex h-10 w-11 shrink-0 items-center justify-center bg-[#101827] text-white">
                   <Search className="h-4 w-4 text-white" />
                 </button>
               </form>
-              {searchFocused && (
-                <div className="absolute left-0 right-0 top-[46px] z-[1001] overflow-hidden rounded-[8px] border border-border-light bg-card shadow-[var(--shadow-md)]">
-                  {searchSuggestions.map((item) => (
-                    <button
-                      key={item}
-                      type="button"
-                      onMouseDown={() => {
-                        setQuery(item);
-                        router.push(`/search?q=${encodeURIComponent(item)}`);
-                      }}
-                      className="flex w-full items-center justify-between px-4 py-3 text-left text-[13px] text-text-secondary hover:bg-[var(--bg-hover)]"
-                    >
-                      <span>{item}</span>
-                      <ChevronRight className="h-4 w-4 text-text-muted" />
-                    </button>
-                  ))}
-                </div>
-              )}
+              {suggestionList}
             </div>
 
             <div className="flex shrink-0 items-center justify-end gap-3 xl:gap-5">
@@ -508,15 +504,16 @@ export default function Header() {
             </Link>
             <form
               onSubmit={submitSearch}
-              className="flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[18px] border border-border-default bg-[var(--bg-surface)] px-3"
+              className="relative flex h-10 min-w-0 flex-1 items-center gap-2 rounded-[18px] border border-border-default bg-[var(--bg-surface)] px-3"
             >
               <Search className="h-4 w-4 shrink-0 text-text-muted" />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
-                placeholder={t("search_label")}
+                aria-label={t("search")} onFocus={() => setSearchFocused(true)} onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)} placeholder={t("search_label")}
                 className="min-w-0 flex-1 !border-none !bg-transparent !px-0 !py-0 text-[13px] !shadow-none focus:!border-none focus:!shadow-none"
               />
+              {suggestionList}
             </form>
             <Link href={canShop ? "/cart" : dashboardHref} className="relative flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-border-default bg-[var(--bg-surface)]" aria-label={canShop ? t("bag") : dashboardLabel}>
               {canShop ? <ShoppingBag className="h-5 w-5 text-text-primary" /> : <LayoutDashboard className="h-5 w-5 text-text-primary" />}

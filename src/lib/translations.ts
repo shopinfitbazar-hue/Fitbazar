@@ -1,6 +1,10 @@
 export type Language = "en" | "ne";
 
 export const translations: Record<string, Record<Language, string>> = {
+  popular_products: { en: "Popular products", ne: "लोकप्रिय उत्पादनहरू" },
+  offers: { en: "Offers", ne: "अफरहरू" },
+  creator_galleries: { en: "Creator galleries", ne: "सर्जकका सङ्ग्रह" },
+  recent_shops: { en: "New shops", ne: "नयाँ पसलहरू" },
   // Navbar
   home: { en: "Home", ne: "गृहपृष्ठ" },
   products: { en: "Products", ne: "उत्पादनहरू" },

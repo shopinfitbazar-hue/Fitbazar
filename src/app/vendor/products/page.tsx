@@ -104,6 +104,7 @@ export default function VendorProductsPage() {
   }, [loadProducts]);
 
   const startEdit = (product: VendorProduct) => {
+    document.getElementById("editor-name")?.focus();
     setForm({
       id: product.id,
       name: product.name,
@@ -244,10 +245,10 @@ export default function VendorProductsPage() {
           subtitle={t("vendor_products")}
         />
 
-        <section className="flex-1 p-4 md:p-6">
+        <section className="min-w-0 flex-1 p-4 md:p-6">
           <div className="rounded-[8px] bg-card p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <button type="button" onClick={resetForm} className="btn-primary">{t("add_product")}</button>
+              <button type="button" onClick={() => { resetForm(); document.getElementById("editor-name")?.focus(); }} className="btn-primary">{t("add_product")}</button>
               <div className="relative min-w-0 flex-1 md:min-w-[280px]">
                 <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
                 <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t("search_products")} className="!pl-10" />
@@ -334,7 +335,7 @@ export default function VendorProductsPage() {
                       <Sparkles className="h-3.5 w-3.5 text-fb-pink" />
                       Customer cover
                     </span>
-                    Raw upload stays saved. The cover gets a cleaner presentation.
+
                   </div>
                 </div>
               ) : null}
@@ -342,7 +343,7 @@ export default function VendorProductsPage() {
             <div className="mt-5 grid gap-4 md:grid-cols-2">
               <div className="md:col-span-2">
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("product_name")}</label>
-                <input value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
+                <input id="editor-name" aria-label={t("product_name")} className="scroll-mt-32" value={form.name} onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))} />
               </div>
               <div>
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("category")}</label>
