@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createMobileCustomerSession, MobileAuthError } from "@/lib/mobile-auth";
+import { createMobileSessionForAccountRole, MobileAuthError } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/prisma";
 import { hashOpaqueToken } from "@/lib/tokens";
 
@@ -19,7 +19,7 @@ export async function POST(request: Request) {
     });
 
     if (!userId) return NextResponse.json({ error: "This Google sign-in link has expired. Please try again." }, { status: 401 });
-    const session = await createMobileCustomerSession(userId, body.deviceId);
+    const session = await createMobileSessionForAccountRole(userId, body.deviceId);
     return NextResponse.json(session, { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     if (error instanceof MobileAuthError) return NextResponse.json({ error: error.message }, { status: error.status });

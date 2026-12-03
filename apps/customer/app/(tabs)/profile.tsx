@@ -33,12 +33,12 @@ export default function ProfileScreen() {
   const wishlist = useQuery({
     queryKey: ["mobile-wishlist"],
     queryFn: () => api.mobileWishlist(),
-    enabled: Boolean(user),
+    enabled: user?.role === "CUSTOMER",
   });
   const notifications = useQuery({
     queryKey: ["mobile-notifications"],
     queryFn: () => api.mobileNotifications(),
-    enabled: Boolean(user),
+    enabled: user?.role === "CUSTOMER",
   });
   const unreadNotifications = notifications.data?.notifications.filter((item) => !item.isRead).length ?? 0;
 
@@ -50,6 +50,19 @@ export default function ProfileScreen() {
           <Text style={styles.subtitle}>Sign in for wishlist, faster checkout, order tracking, and support.</Text>
         </View>
         <PrimaryButton onPress={() => router.push("/login")}>Login</PrimaryButton>
+      </Screen>
+    );
+  }
+
+  if (user.role === "VENDOR") {
+    return (
+      <Screen contentStyle={styles.screen}>
+        <View style={styles.profileCard}>
+          <View style={styles.avatar}><Text style={styles.avatarText}>{(user.name || user.email).slice(0, 1).toUpperCase()}</Text></View>
+          <View style={styles.profileText}><Text style={styles.name}>{user.name || "FitBazar Vendor"}</Text><Text style={styles.email}>{user.email}</Text><Text style={styles.email}>Vendor account</Text></View>
+        </View>
+        <PrimaryButton onPress={() => router.replace("/(tabs)/vendor")}>Open vendor overview</PrimaryButton>
+        <PrimaryButton loading={isLoading} onPress={logout} tone="light">Logout</PrimaryButton>
       </Screen>
     );
   }

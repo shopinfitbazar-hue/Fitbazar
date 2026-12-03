@@ -86,11 +86,11 @@ export async function exchangeGoogleAuthorizationCode(input: { code: string; red
   return verifyGoogleIdToken(payload.id_token);
 }
 
-export async function findOrCreateGoogleCustomer(google: VerifiedGoogleProfile, idToken?: string) {
+export async function findOrCreateGoogleMobileUser(google: VerifiedGoogleProfile, idToken?: string) {
   const email = google.email.toLowerCase();
   const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing && existing.role !== Role.CUSTOMER) {
-    throw new MobileAuthError("This Google account cannot use the customer app.", 403);
+  if (existing && existing.role !== Role.CUSTOMER && existing.role !== Role.VENDOR) {
+    throw new MobileAuthError("This account cannot sign in to the FitBazar shopping app.", 403);
   }
   if (existing?.isBanned) throw new MobileAuthError("Your account has been suspended.", 403);
 

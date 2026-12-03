@@ -4,7 +4,7 @@ import { renderVendorUpdateEmail } from "@/lib/email-templates";
 import { hasConfiguredMailTransport, sendMail } from "@/lib/mailer";
 import { buildPaginationMeta, getPagination } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
-import { requireVendorSession } from "@/lib/server-auth";
+import { requireVendorRequest, requireVendorSession } from "@/lib/server-auth";
 import { slugify } from "@/lib/slug";
 
 export const dynamic = "force-dynamic";
@@ -31,7 +31,7 @@ async function buildUniqueSlug(name: string, excludeId?: string) {
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireVendorSession();
+    const auth = await requireVendorRequest(request);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
     }

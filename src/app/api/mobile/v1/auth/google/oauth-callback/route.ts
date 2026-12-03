@@ -1,7 +1,7 @@
 import {
   createMobileGoogleAuthCode,
   exchangeGoogleAuthorizationCode,
-  findOrCreateGoogleCustomer,
+  findOrCreateGoogleMobileUser,
   mobileGoogleCallbackUrl,
   redirectToMobileGoogle,
 } from "@/lib/mobile-google-auth";
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
       code,
       redirectUri: mobileGoogleCallbackUrl(request),
     });
-    const user = await findOrCreateGoogleCustomer(google);
+    const user = await findOrCreateGoogleMobileUser(google);
     const mobileCode = await createMobileGoogleAuthCode(user.id);
 
     return redirectToMobileGoogle({ code: mobileCode, ...(state ? { state } : {}) });

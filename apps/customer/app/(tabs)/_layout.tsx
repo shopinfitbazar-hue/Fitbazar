@@ -22,16 +22,18 @@ function tabIcon(name: IconName) {
 
 export default function TabsLayout() {
   const user = useAuthStore((state) => state.user);
+  const isVendor = user?.role === "VENDOR";
   const cart = useQuery({
     queryKey: ["mobile-cart"],
     queryFn: () => api.mobileCart(),
-    enabled: Boolean(user),
+    enabled: user?.role === "CUSTOMER",
     staleTime: 0,
   });
   const count = cartItemCount(cart.data);
 
   return (
     <Tabs
+      initialRouteName={isVendor ? "vendor" : "index"}
       screenOptions={{
         headerShown: false,
         tabBarActiveTintColor: colors.gold,
@@ -48,22 +50,26 @@ export default function TabsLayout() {
         },
       }}
     >
-      <Tabs.Screen name="index" options={{ title: "Home", tabBarIcon: tabIcon("home-outline") }} />
+      <Tabs.Screen name="vendor" options={{ title: "Overview", href: isVendor ? undefined : null, tabBarIcon: tabIcon("storefront-outline") }} />
+      <Tabs.Screen name="vendor-orders" options={{ title: "Orders", href: isVendor ? undefined : null, tabBarIcon: tabIcon("receipt-outline") }} />
+      <Tabs.Screen name="vendor-products" options={{ title: "Products", href: isVendor ? undefined : null, tabBarIcon: tabIcon("pricetag-outline") }} />
+      <Tabs.Screen name="index" options={{ title: "Home", href: isVendor ? null : undefined, tabBarIcon: tabIcon("home-outline") }} />
       <Tabs.Screen
         name="search"
+        options={{ title: "Categories", href: isVendor ? null : undefined, tabBarIcon: tabIcon("grid-outline") }}
         listeners={{
           tabPress: (event) => {
             event.preventDefault();
             router.replace("/search");
           },
         }}
-        options={{ title: "Categories", tabBarIcon: tabIcon("grid-outline") }}
       />
-      <Tabs.Screen name="wishlist" options={{ title: "Wishlist", tabBarIcon: tabIcon("heart-outline") }} />
+      <Tabs.Screen name="wishlist" options={{ title: "Wishlist", href: isVendor ? null : undefined, tabBarIcon: tabIcon("heart-outline") }} />
       <Tabs.Screen
         name="cart"
         options={{
           title: "Cart",
+          href: isVendor ? null : undefined,
           tabBarIcon: tabIcon("bag-outline"),
           tabBarBadge: count > 0 ? count : undefined,
           tabBarBadgeStyle: { minWidth: 18, height: 18, borderRadius: 9, backgroundColor: colors.goldDark, color: colors.surface, fontSize: 10, fontWeight: "900" },

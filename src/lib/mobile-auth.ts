@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { Role } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createOpaqueToken, hashOpaqueToken } from "@/lib/tokens";
+import { resolveCredentialMobileApp } from "@/lib/mobile-app-role";
 
 export const MOBILE_APPS = ["CUSTOMER_APP", "VENDOR_APP", "DELIVERY_APP"] as const;
 export type MobileApp = (typeof MOBILE_APPS)[number];
@@ -121,7 +122,15 @@ async function createMobileSession(input: {
 }
 
 export async function createMobileCustomerSession(userId: string, deviceId?: unknown) {
-  const user = await prisma.user.findUnique({
+  const user = await loadMobileUserRecord(userId);
+
+  if (!user) throw new MobileAuthError("Account not found.", 404);
+  assertUserCanUseMobileApp("CUSTOMER_APP", user);
+  return createMobileSession({ user, app: "CUSTOMER_APP", deviceId });
+}
+
+async function loadMobileUserRecord(userId: string) {
+  return prisma.user.findUnique({
     where: { id: userId },
     select: {
       id: true,
@@ -135,10 +144,14 @@ export async function createMobileCustomerSession(userId: string, deviceId?: unk
       deliveryProfile: { select: { id: true, isActive: true, isSuspended: true } },
     },
   });
+}
 
+export async function createMobileSessionForAccountRole(userId: string, deviceId?: unknown) {
+  const user = await loadMobileUserRecord(userId);
   if (!user) throw new MobileAuthError("Account not found.", 404);
-  assertUserCanUseMobileApp("CUSTOMER_APP", user);
-  return createMobileSession({ user, app: "CUSTOMER_APP", deviceId });
+  const app = resolveCredentialMobileApp("CUSTOMER_APP", user.role);
+  assertUserCanUseMobileApp(app, user);
+  return createMobileSession({ user, app, deviceId });
 }
 
 export async function authenticateMobileCredentials(input: {
@@ -151,7 +164,7 @@ export async function authenticateMobileCredentials(input: {
     throw new MobileAuthError("Email and password are required.", 400);
   }
 
-  const app = normalizeMobileApp(input.app);
+  const requestedApp = normalizeMobileApp(input.app);
   const email = input.email.trim().toLowerCase();
   const password = input.password;
 
@@ -194,6 +207,10 @@ export async function authenticateMobileCredentials(input: {
   if (!isValidPassword) {
     throw new MobileAuthError("Invalid email or password.", 401);
   }
+
+  // The customer app is a single FitBazar app. Route vendor credentials into
+  // the vendor-scoped session rather than treating them as a customer login.
+  const app = resolveCredentialMobileApp(requestedApp, user.role);
 
   assertUserCanUseMobileApp(app, user);
 

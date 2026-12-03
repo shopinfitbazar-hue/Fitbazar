@@ -3,6 +3,7 @@ import type { Session } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getVendorAccessState } from "@/lib/vendor-access";
+import { getBearerToken, loadMobileSession, MobileAuthError } from "@/lib/mobile-auth";
 
 type AuthError =
   | { error: "Unauthorized" | "Forbidden" | "Account suspended" | "Customer account required" | "Vendor account not linked" | "Vendor not found" | "Delivery account not linked" }
@@ -133,6 +134,44 @@ export async function requireVendorSession(
   }
 
   return { session, vendor };
+}
+
+export async function requireVendorRequest(
+  request: Request,
+  options: RequireVendorSessionOptions = {},
+): Promise<AuthError | VendorSessionResult> {
+  if (!request.headers.has("authorization")) return requireVendorSession(options);
+
+  try {
+    const mobile = await loadMobileSession(getBearerToken(request.headers));
+    if (mobile.app !== "VENDOR_APP" || mobile.user.role !== "VENDOR" || !mobile.user.vendorId) {
+      return { error: "Forbidden" };
+    }
+
+    const vendor = await prisma.vendor.findUnique({
+      where: { id: mobile.user.vendorId },
+      select: vendorSessionSelect,
+    });
+    if (!vendor) return { error: "Vendor not found" };
+
+    const accessState = getVendorAccessState(vendor);
+    if (!accessState.canOperate) {
+      if (accessState.reason === "Vendor suspended" && !options.allowSuspended) return { error: "Vendor suspended" };
+      if (accessState.reason === "Vendor pending approval" && !options.allowPending) return { error: "Vendor pending approval" };
+    }
+
+    const session = {
+      user: { id: mobile.user.id, role: mobile.user.role, vendorId: vendor.id },
+    } as Session;
+    return { session, vendor };
+  } catch (error) {
+    if (error instanceof MobileAuthError) {
+      if (error.status === 401) return { error: "Unauthorized" };
+      if (error.message.includes("suspended")) return { error: "Vendor suspended" };
+      return { error: "Forbidden" };
+    }
+    throw error;
+  }
 }
 
 export async function requireAdminSession(): Promise<AuthError | UserSessionResult> {

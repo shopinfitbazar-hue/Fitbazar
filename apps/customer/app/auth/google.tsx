@@ -35,7 +35,8 @@ export default function GoogleAuthCallbackScreen() {
           queryClient.invalidateQueries({ queryKey: ["mobile-wishlist"] }),
           queryClient.invalidateQueries({ queryKey: ["mobile-orders"] }),
         ]);
-        router.replace("/");
+        const user = useAuthStore.getState().user;
+        router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
       } catch (caught) {
         showFeedback(caught instanceof Error ? caught.message : "Google sign-in failed. Please try again.", "error");
         router.replace("/login");

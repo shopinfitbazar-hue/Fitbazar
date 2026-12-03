@@ -35,6 +35,7 @@ import { getShippingAmount } from "../src/lib/shipping";
 import { buildAppUrl, hashOpaqueToken } from "../src/lib/tokens";
 import { t } from "../src/lib/translations";
 import { getVendorAccessState } from "../src/lib/vendor-access";
+import { resolveCredentialMobileApp } from "../src/lib/mobile-app-role";
 import { formatPriceNpr as formatSharedPriceNpr, toQueryString } from "../packages/shared-utils/src";
 
 function run(name: string, fn: () => void) {
@@ -114,6 +115,13 @@ run("vendor access state blocks pending and suspended vendors", () => {
   assert.deepEqual(getVendorAccessState({ isApproved: true, isSuspended: false }), { canOperate: true, reason: null });
   assert.equal(getVendorAccessState({ isApproved: false, isSuspended: false }).reason, "Vendor pending approval");
   assert.equal(getVendorAccessState({ isApproved: true, isSuspended: true }).reason, "Vendor suspended");
+});
+
+run("shared mobile sign-in routes vendor accounts to vendor-scoped access", () => {
+  assert.equal(resolveCredentialMobileApp("CUSTOMER_APP", "VENDOR"), "VENDOR_APP");
+  assert.equal(resolveCredentialMobileApp("CUSTOMER_APP", "CUSTOMER"), "CUSTOMER_APP");
+  assert.equal(resolveCredentialMobileApp("VENDOR_APP", "VENDOR"), "VENDOR_APP");
+  assert.equal(resolveCredentialMobileApp("CUSTOMER_APP", "DELIVERY"), "CUSTOMER_APP");
 });
 
 run("order routing groups items by vendor and preserves totals", () => {

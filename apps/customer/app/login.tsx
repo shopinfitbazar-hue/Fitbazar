@@ -58,7 +58,8 @@ function GoogleSignInButton() {
       if (!code) throw new Error("Google did not return an authorization code.");
 
       await loginWithGoogleCode(code);
-      router.replace("/");
+      const user = useAuthStore.getState().user;
+      router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
     } catch (error) {
       showFeedback(error instanceof Error ? error.message : "Google sign-in failed. Please try again.", "error");
     }
@@ -85,8 +86,13 @@ export default function LoginScreen() {
   const error = useAuthStore((state) => state.error);
 
   async function submit() {
-    await login(email, password);
-    router.replace("/");
+    try {
+      await login(email, password);
+      const user = useAuthStore.getState().user;
+      router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
+    } catch {
+      // The auth store keeps the user-facing error for this form.
+    }
   }
 
   return (
@@ -96,6 +102,7 @@ export default function LoginScreen() {
           <Image alt="FitBazar logo" source={iconAsset} style={styles.brandMark} />
           <Text style={styles.logo}>FIT BAZAR</Text>
           <Text style={styles.subtitle}>Premium Style. Trusted Quality. Delivered to Nepal.</Text>
+          <Text style={styles.signInHint}>Customers and vendors can use their existing FitBazar login.</Text>
         </View>
 
         <View style={styles.form}>
@@ -174,6 +181,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
     textAlign: "center",
   },
+  signInHint: { color: colors.inkMuted, fontSize: 12, textAlign: "center" },
   form: {
     gap: spacing.md,
     borderWidth: 1,

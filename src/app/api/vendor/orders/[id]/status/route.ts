@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireVendorSession } from "@/lib/server-auth";
+import { requireVendorRequest } from "@/lib/server-auth";
 import { OrderStatus } from "@prisma/client";
 import { sendCustomerMobilePush } from "@/lib/mobile-push";
 
@@ -14,7 +14,7 @@ const vendorStatusTransitions: Partial<Record<OrderStatus, OrderStatus[]>> = {
 
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const auth = await requireVendorSession();
+    const auth = await requireVendorRequest(request);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
     }

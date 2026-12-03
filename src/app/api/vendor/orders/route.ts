@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import { buildPaginationMeta, getPagination } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
-import { requireVendorSession } from "@/lib/server-auth";
+import { requireVendorRequest } from "@/lib/server-auth";
 
 export const dynamic = "force-dynamic";
 
 export async function GET(request: Request) {
   try {
-    const auth = await requireVendorSession();
+    const auth = await requireVendorRequest(request);
     if ("error" in auth) {
       return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
     }

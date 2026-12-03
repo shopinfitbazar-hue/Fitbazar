@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { findOrCreateGoogleCustomer, verifyGoogleIdToken } from "@/lib/mobile-google-auth";
-import { createMobileCustomerSession, MobileAuthError } from "@/lib/mobile-auth";
+import { findOrCreateGoogleMobileUser, verifyGoogleIdToken } from "@/lib/mobile-google-auth";
+import { createMobileSessionForAccountRole, MobileAuthError } from "@/lib/mobile-auth";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +12,9 @@ export async function POST(request: Request) {
     }
 
     const google = await verifyGoogleIdToken(body.idToken.trim());
-    const user = await findOrCreateGoogleCustomer(google, body.idToken.trim());
+    const user = await findOrCreateGoogleMobileUser(google, body.idToken.trim());
 
-    return NextResponse.json(await createMobileCustomerSession(user.id, body.deviceId));
+    return NextResponse.json(await createMobileSessionForAccountRole(user.id, body.deviceId));
   } catch (error) {
     if (error instanceof MobileAuthError) {
       return NextResponse.json({ error: error.message }, { status: error.status });

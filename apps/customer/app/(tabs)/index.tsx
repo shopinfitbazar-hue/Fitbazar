@@ -50,11 +50,11 @@ export default function HomeScreen() {
   const flashSale = useQuery({ queryKey: ["products", "flash-sale"], queryFn: () => api.products({ minDiscount: 20, sort: "popular", limit: 8 }) });
   const brands = useQuery({ queryKey: ["vendors", "top"], queryFn: () => api.vendors({ limit: 8 }) });
   const categoryData = useQuery({ queryKey: ["categories"], queryFn: () => api.get<{ categories: Array<{ id: string; name: string; slug: string; image?: string | null }> }>("/api/categories") });
-  const cart = useQuery({ queryKey: ["mobile-cart"], queryFn: () => api.mobileCart(), enabled: Boolean(user), staleTime: 0 });
+  const cart = useQuery({ queryKey: ["mobile-cart"], queryFn: () => api.mobileCart(), enabled: user?.role === "CUSTOMER", staleTime: 0 });
   const notifications = useQuery({
     queryKey: ["mobile-notifications"],
     queryFn: () => api.mobileNotifications(),
-    enabled: Boolean(user),
+    enabled: user?.role === "CUSTOMER",
     refetchInterval: 60_000,
   });
   const recommendedCategory = recentlyViewed[0]?.category;
@@ -112,6 +112,12 @@ export default function HomeScreen() {
   useEffect(() => {
     if (activeBanner >= banners.length) setActiveBanner(0);
   }, [activeBanner, banners.length]);
+
+  useEffect(() => {
+    if (user?.role === "VENDOR") router.replace("/(tabs)/vendor");
+  }, [user?.role]);
+
+  if (user?.role === "VENDOR") return <Screen><Text style={styles.muted}>Opening your vendor workspace...</Text></Screen>;
 
   function openHero() {
     const href = banner?.linkUrl || settings?.heroPrimaryHref;

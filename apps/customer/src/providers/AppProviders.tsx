@@ -32,6 +32,7 @@ export function AppProviders({ children }: PropsWithChildren) {
   const user = useAuthStore((state) => state.user);
   const hydrateRecentlyViewed = useRecentlyViewed((state) => state.hydrate);
   const userId = user?.id;
+  const userRole = user?.role;
 
   useEffect(() => {
     void hydrate();
@@ -126,7 +127,7 @@ export function AppProviders({ children }: PropsWithChildren) {
     <SafeAreaProvider>
       <QueryClientProvider client={queryClient}>
         <FeedbackProvider>
-          <PushNotificationBridge userId={userId} />
+          <PushNotificationBridge userId={userId} userRole={userRole} />
           {children}
         </FeedbackProvider>
       </QueryClientProvider>
@@ -134,7 +135,7 @@ export function AppProviders({ children }: PropsWithChildren) {
   );
 }
 
-function PushNotificationBridge({ userId }: { userId?: string }) {
+function PushNotificationBridge({ userId, userRole }: { userId?: string; userRole?: string }) {
   const queryClient = useQueryClient();
 
   useEffect(() => subscribeToPushNotifications((notification) => {
@@ -146,8 +147,8 @@ function PushNotificationBridge({ userId }: { userId?: string }) {
   }), [queryClient]);
 
   useEffect(() => {
-    if (userId) void ensureDailyStyleReminder().catch(() => undefined);
-  }, [userId]);
+    if (userId && userRole === "CUSTOMER") void ensureDailyStyleReminder().catch(() => undefined);
+  }, [userId, userRole]);
 
   return null;
 }
