@@ -176,6 +176,8 @@ function productSelect() {
         slug: true,
         logo: true,
         isPartnered: true,
+        whatsapp: true,
+        tiktok: true,
       },
     },
     reviews: {

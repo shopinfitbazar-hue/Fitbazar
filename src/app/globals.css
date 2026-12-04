@@ -11,17 +11,17 @@
   --fb-pink-light: #d7a864;
   --fb-pink-bg: #fff4df;
   --fb-orange: #c98c42;
-  --bg-page: #fbf8f3;
+  --bg-page: #f4f6f9;
   --bg-white: #ffffff;
-  --bg-surface: #f7f2eb;
-  --bg-hover: #f0e8dd;
+  --bg-surface: #f8f9fb;
+  --bg-hover: #eef1f5;
   --text-primary: #101827;
   --text-secondary: #343b4a;
   --text-muted: #667085;
   --text-on-pink: #ffffff;
   --text-price: #101827;
   --text-discount: #b98745;
-  --text-original: #8a7b6d;
+  --text-original: #737b89;
   --border: rgba(17, 24, 39, 0.12);
   --border-light: rgba(17, 24, 39, 0.07);
   --border-focus: #b98745;
@@ -50,9 +50,7 @@ html {
 body {
   margin: 0;
   font-family: var(--font-assistant), -apple-system, BlinkMacSystemFont, sans-serif;
-  background:
-    radial-gradient(circle at top, rgba(255, 255, 255, 0.9), transparent 32%),
-    linear-gradient(180deg, #fffaf3 0%, #fbf8f3 52%, #f6efe6 100%);
+  background: var(--bg-page);
   color: var(--text-primary);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
@@ -64,16 +62,16 @@ h1, h2, h3, h4, h5, h6, p {
 }
 
 h1 {
-  font-size: clamp(2rem, 4vw, 3.9rem);
-  font-weight: 700;
-  line-height: 0.95;
+  font-size: 2rem;
+  font-weight: 750;
+  line-height: 1.08;
   letter-spacing: 0;
   color: var(--text-primary);
 }
 
 h2 {
-  font-size: clamp(1.35rem, 2vw, 2rem);
-  font-weight: 650;
+  font-size: 1.5rem;
+  font-weight: 700;
   letter-spacing: 0;
   color: var(--text-primary);
 }
@@ -109,23 +107,22 @@ a:hover {
 }
 
 .btn-primary {
-  background: linear-gradient(135deg, #101827 0%, #182337 100%);
+  background: #101827;
   color: #ffffff;
   border: none;
   padding: 12px 24px;
   font-size: 0.84rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 8px;
   transition: transform 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
   font-family: var(--font-assistant), sans-serif;
   box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover {
-  background: linear-gradient(135deg, #152033 0%, #22304a 100%);
+  background: #1b2a42;
   transform: translateY(-1px);
 }
 
@@ -136,10 +133,9 @@ a:hover {
   padding: 11px 24px;
   font-size: 0.84rem;
   font-weight: 600;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  letter-spacing: 0;
   cursor: pointer;
-  border-radius: 4px;
+  border-radius: 8px;
   transition: all 0.2s;
   font-family: var(--font-assistant), sans-serif;
   backdrop-filter: blur(14px);
@@ -173,7 +169,7 @@ a:hover {
 
 :where(input:not([type="checkbox"]):not([type="radio"]), select, textarea):focus {
   border-color: var(--border-focus);
-  box-shadow: 0 0 0 4px rgba(196, 63, 87, 0.12);
+  box-shadow: 0 0 0 4px rgba(185, 135, 69, 0.16);
   background: var(--bg-white);
 }
 
@@ -257,6 +253,11 @@ hr {
 }
 .price-discount {
   font-size: 13px; font-weight: 600; color: var(--text-discount);
+}
+
+@media (min-width: 768px) {
+  h1 { font-size: 2.5rem; }
+  h2 { font-size: 1.75rem; }
 }
 
 main {

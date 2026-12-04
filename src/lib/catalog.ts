@@ -4,7 +4,7 @@ import { getPublicVendorName, getPublicVendorSlug } from "@/lib/public-vendor-id
 import { formatPriceNpr as formatSharedPriceNpr } from "@fitbazar/shared-utils";
 
 type ProductWithVendor = Product & {
-  vendor: Pick<Vendor, "id" | "shopName" | "slug" | "logo"> & Pick<Partial<Vendor>, "isPartnered">;
+  vendor: Pick<Vendor, "id" | "shopName" | "slug" | "logo"> & Pick<Partial<Vendor>, "isPartnered" | "whatsapp" | "tiktok">;
   reviews?: Array<Pick<Review, "rating">>;
   _count?: {
     reviews?: number;
@@ -43,6 +43,8 @@ export function mapProductToCard(product: ProductWithVendor): ProductCardProps {
     images: product.images,
     vendorName: getPublicVendorName(product.vendor),
     vendorSlug: getPublicVendorSlug(product.vendor),
+    whatsapp: product.vendor.whatsapp,
+    tiktok: product.vendor.tiktok,
     rating,
     reviewCount: product._count?.reviews ?? product.reviews?.length,
     soldCount: product.totalSold,

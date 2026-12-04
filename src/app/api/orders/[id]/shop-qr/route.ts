@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { allowsShopQr, bankReference } from "@/lib/shop-payment";
+import { allowsShopQr, bankReference, detectShopQrMime } from "@/lib/shop-payment";
 import { prisma } from "@/lib/prisma";
 import { requireVendorRequest, requireCustomerSession } from "@/lib/server-auth";
 import { requireMobileCustomer } from "@/lib/mobile-api-auth";
@@ -7,6 +7,10 @@ import { MobileAuthError } from "@/lib/mobile-auth";
 
 type Context = { params: Promise<{ id: string }> };
 const reply = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: { "Cache-Control": "private, no-store" } });
+const configuredQrLimit = Number(process.env.MAX_ORDER_QR_BYTES);
+const maxOrderQrBytes = Number.isSafeInteger(configuredQrLimit) && configuredQrLimit > 0
+  ? Math.min(configuredQrLimit, 10 * 1024 * 1024)
+  : 2 * 1024 * 1024;
 
 async function handle(req: Request, ctx: Context) {
   const vendorView = new URL(req.url).searchParams.get("view") === "vendor";
@@ -33,7 +37,7 @@ async function handle(req: Request, ctx: Context) {
     return reply({eligible,image:eligible && qr ? "data:"+qr.mime+";base64,"+Buffer.from(qr.image).toString("base64") : null, reference:qr?.reference ?? null});
   }
   if (!eligible) return reply({error:"This order is not eligible for shop QR payment."},409);
-  const max = vendorView ? 524288 : 96;
+  const max = vendorView ? maxOrderQrBytes : 96;
   const reader = req.body?.getReader();
   if (!reader) return reply({error:"Empty attachment"},400);
   let length = 0;
@@ -42,13 +46,17 @@ async function handle(req: Request, ctx: Context) {
     const part = await reader.read();
     if (part.done) break;
     length += part.value.length;
-    if (length > max) { await reader.cancel(); return reply({error:"File too large (512 KB maximum)."},413); }
+    if (length > max) {
+      await reader.cancel();
+      const limit = max >= 1024 * 1024 ? `${(max / (1024 * 1024)).toFixed(max % (1024 * 1024) ? 1 : 0)} MB` : `${Math.ceil(max / 1024)} KB`;
+      return reply({error:`QR attachment exceeds the configured ${limit} limit.`},413);
+    }
     chunks.push(part.value);
   }
   const bytes = Buffer.concat(chunks);
   if (vendorView) {
-    const mime = bytes.subarray(0,8).equals(Buffer.from("89504e470d0a1a0a","hex")) ? "image/png" : bytes[0]===255 && bytes[1]===216 && bytes[2]===255 ? "image/jpeg" : "";
-    if (!mime || mime !== req.headers.get("content-type")) return reply({error:"Choose a PNG or JPEG image."},400);
+    const mime = detectShopQrMime(bytes);
+    if (!mime || mime !== req.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase()) return reply({error:"Choose a valid PNG, JPEG or WebP image."},400);
     // Immutable per order: a customer who has already scanned it must never see a swapped payee.
     const result = await prisma.orderShopQr.createMany({data:[{orderId:id,image:new Uint8Array(bytes),mime}],skipDuplicates:true});
     if (!result.count) return reply({error:"A QR is already attached to this order."},409);

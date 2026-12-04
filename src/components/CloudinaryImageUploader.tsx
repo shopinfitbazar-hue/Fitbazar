@@ -10,6 +10,8 @@ type UploadSignatureResponse = {
   cloudName: string;
   apiKey: string;
   folder: string;
+  allowedFormats: string;
+  purpose: "product" | "shop-qr";
   error?: string;
 };
 
@@ -19,40 +21,38 @@ type CloudinaryImageUploaderProps = {
   multiple?: boolean;
   className?: string;
   enableCamera?: boolean;
+  purpose?: "product" | "shop-qr";
 };
 
-const MAX_UPLOAD_SIZE = 8 * 1024 * 1024;
+function uploadToCloudinary(file: File, signature: UploadSignatureResponse, onProgress: (percent: number) => void) {
+  return new Promise<string>((resolve, reject) => {
+    const body = new FormData();
+    body.append("file", file);
+    body.append("api_key", signature.apiKey);
+    body.append("timestamp", String(signature.timestamp));
+    body.append("signature", signature.signature);
+    body.append("folder", signature.folder);
+    body.append("allowed_formats", signature.allowedFormats);
 
-async function resizeImage(file: File, maxSize = 1600) {
-  const imageUrl = URL.createObjectURL(file);
-  try {
-    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const img = new Image();
-      img.onload = () => resolve(img);
-      img.onerror = () => reject(new Error("Unable to load image."));
-      img.src = imageUrl;
-    });
-
-    const canvas = document.createElement("canvas");
-    const scale = Math.min(1, maxSize / Math.max(image.width, image.height));
-    canvas.width = Math.max(1, Math.round(image.width * scale));
-    canvas.height = Math.max(1, Math.round(image.height * scale));
-
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Unable to prepare image.");
-
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob>((resolve, reject) => {
-      canvas.toBlob((nextBlob) => {
-        if (nextBlob) resolve(nextBlob);
-        else reject(new Error("Unable to resize image."));
-      }, "image/jpeg", 0.88);
-    });
-
-    return new File([blob], file.name.replace(/\.[^.]+$/, "") + ".jpg", { type: "image/jpeg" });
-  } finally {
-    URL.revokeObjectURL(imageUrl);
-  }
+    const request = new XMLHttpRequest();
+    request.open("POST", `https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload`);
+    request.responseType = "json";
+    request.timeout = 120_000;
+    request.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.round((event.loaded / event.total) * 100));
+    };
+    request.onerror = () => reject(new Error("Network interrupted. Check your connection and retry the remaining images."));
+    request.ontimeout = () => reject(new Error("Upload took too long. Check your connection and retry."));
+    request.onload = () => {
+      const result = request.response as { secure_url?: string; error?: { message?: string } } | null;
+      if (request.status < 200 || request.status >= 300 || !result?.secure_url) {
+        reject(new Error(result?.error?.message || "This image could not be uploaded. Try another supported image."));
+        return;
+      }
+      resolve(result.secure_url);
+    };
+    request.send(body);
+  });
 }
 
 export default function CloudinaryImageUploader({
@@ -61,6 +61,7 @@ export default function CloudinaryImageUploader({
   multiple = true,
   className = "btn-ghost",
   enableCamera = false,
+  purpose = "product",
 }: CloudinaryImageUploaderProps) {
   const { t } = useLanguage();
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -69,6 +70,7 @@ export default function CloudinaryImageUploader({
   const [error, setError] = useState("");
   const [dragActive, setDragActive] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<Array<{ name: string; url: string }>>([]);
+  const [unpreviewable, setUnpreviewable] = useState<Set<string>>(() => new Set());
   const [progressText, setProgressText] = useState("");
 
   const previewUrls = useMemo(() => selectedFiles.map((file) => file.url), [selectedFiles]);
@@ -84,9 +86,9 @@ export default function CloudinaryImageUploader({
 
     if (uploading) return;
     const uploadFiles = multiple ? Array.from(files) : Array.from(files).slice(0, 1);
-    const invalidFile = uploadFiles.find((file) => !file.type.startsWith("image/") || file.size > MAX_UPLOAD_SIZE);
+    const invalidFile = uploadFiles.find((file) => !file.type.startsWith("image/") && !/\.(jpe?g|png|webp|heic|heif|avif)$/i.test(file.name));
     if (invalidFile) {
-      setError("Use image files under 8 MB each.");
+      setError("Choose a JPG, PNG, WebP, AVIF, HEIC or HEIF image.");
       return;
     }
 
@@ -96,11 +98,16 @@ export default function CloudinaryImageUploader({
     clearPreviews();
     const nextPreviews = uploadFiles.map((file) => ({ name: file.name, url: URL.createObjectURL(file) }));
     setSelectedFiles(nextPreviews);
+    setUnpreviewable(new Set());
     setRetryFiles(uploadFiles);
     const uploadedUrls: string[] = [];
 
     try {
-      const signatureResponse = await fetch("/api/upload", { method: "POST" });
+      const signatureResponse = await fetch("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ purpose }),
+      });
       const signatureData = (await signatureResponse.json()) as UploadSignatureResponse;
 
       if (!signatureResponse.ok) {
@@ -109,30 +116,26 @@ export default function CloudinaryImageUploader({
       }
 
 
-      for (let index = 0; index < uploadFiles.length; index += 1) {
-        const file = uploadFiles[index];
-        setProgressText(`${index + 1}/${uploadFiles.length}`);
-        const resizedFile = await resizeImage(file);
-        const formData = new FormData();
-        formData.append("file", resizedFile);
-        formData.append("api_key", signatureData.apiKey);
-        formData.append("timestamp", String(signatureData.timestamp));
-        formData.append("signature", signatureData.signature);
-        formData.append("folder", signatureData.folder);
-
-        const uploadResponse = await fetch(`https://api.cloudinary.com/v1_1/${signatureData.cloudName}/image/upload`, {
-          method: "POST",
-          body: formData,
-        });
-        const uploadData = (await uploadResponse.json()) as { secure_url?: string; error?: { message?: string } };
-
-        if (!uploadResponse.ok || !uploadData.secure_url) {
-          setError(uploadData.error?.message || t("image_upload_failed"));
-          return;
+      const results: Array<string | null> = Array(uploadFiles.length).fill(null);
+      const failures: Array<{ file: File; message: string }> = [];
+      let nextIndex = 0;
+      const worker = async () => {
+        while (nextIndex < uploadFiles.length) {
+          const index = nextIndex++;
+          try {
+            results[index] = await uploadToCloudinary(uploadFiles[index], signatureData, (percent) => {
+              setProgressText(`${index + 1}/${uploadFiles.length} · ${percent}%`);
+            });
+          } catch (caught) {
+            failures.push({ file: uploadFiles[index], message: caught instanceof Error ? caught.message : t("image_upload_failed") });
+          }
         }
-
-        uploadedUrls.push(uploadData.secure_url);
-        setRetryFiles(uploadFiles.slice(index + 1));
+      };
+      await Promise.all(Array.from({ length: Math.min(3, uploadFiles.length) }, () => worker()));
+      uploadedUrls.push(...results.filter((url): url is string => Boolean(url)));
+      setRetryFiles(failures.map(({ file }) => file));
+      if (failures.length) {
+        setError(`${uploadedUrls.length} uploaded; ${failures.length} need retry. ${failures[0].message}`);
       }
 
 
@@ -146,8 +149,8 @@ export default function CloudinaryImageUploader({
         nextPreviews.forEach((file) => URL.revokeObjectURL(file.url));
         setSelectedFiles([]);
       }, 800);
-    } catch {
-      setError(t("image_upload_failed"));
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : t("image_upload_failed"));
     } finally {
       if (uploadedUrls.length) onUploaded(uploadedUrls);
       setUploading(false);
@@ -177,12 +180,7 @@ export default function CloudinaryImageUploader({
         />
       ) : null}
       <div
-        role="button"
-        tabIndex={0}
-        onClick={() => inputRef.current?.click()}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" || event.key === " ") inputRef.current?.click();
-        }}
+        role="group"
         onDragEnter={(event) => {
           event.preventDefault();
           setDragActive(true);
@@ -200,7 +198,7 @@ export default function CloudinaryImageUploader({
         className={`rounded-[8px] border border-dashed p-4 transition-colors ${
           dragActive ? "border-fb-pink bg-fb-pink-bg" : "border-border-light bg-[var(--bg-surface)]"
         } ${uploading ? "pointer-events-none opacity-80" : "cursor-pointer"}`}
-        aria-label={buttonLabel}
+        aria-label={`${buttonLabel} upload area`}
       >
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div className="flex items-center gap-3">
@@ -249,8 +247,15 @@ export default function CloudinaryImageUploader({
           <div className="mt-4 grid grid-cols-4 gap-2 md:grid-cols-6">
             {selectedFiles.map((file) => (
               <div key={file.url} className="relative aspect-[3/4] overflow-hidden rounded-[6px] bg-white">
-                {/* eslint-disable-next-line @next/next/no-img-element -- Object URLs are local upload previews, not remote product media. */}
-                <img src={file.url} alt={file.name} className="h-full w-full object-cover" />
+                {unpreviewable.has(file.url) ? (
+                  <div className="flex h-full flex-col items-center justify-center gap-2 p-2 text-center text-text-muted">
+                    <ImagePlus className="h-5 w-5" />
+                    <span className="line-clamp-3 break-all text-[10px]">{file.name}</span>
+                  </div>
+                ) : (
+                  /* eslint-disable-next-line @next/next/no-img-element -- Object URLs are local upload previews, not remote product media. */
+                  <img src={file.url} alt={file.name} onError={() => setUnpreviewable((current) => new Set(current).add(file.url))} className="h-full w-full object-cover" />
+                )}
               </div>
             ))}
           </div>

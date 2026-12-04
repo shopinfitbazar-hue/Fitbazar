@@ -10,6 +10,7 @@ import { getPublicVendorName, getPublicVendorSlug } from "@/lib/public-vendor-id
 import { isDeliveryMethod } from "@/lib/shipping";
 import { logger } from "@/lib/logger";
 import { bankReference } from "@/lib/shop-payment";
+import { getQrImageUrl } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
 
@@ -77,7 +78,7 @@ export async function GET(request: Request) {
               slug: getPublicVendorSlug(order.vendor) ?? null,
               logo: null,
             },
-        paymentVendor: order.paymentMethod === "SHOP_QR" ? { paymentQr: order.vendor.paymentQr } : null,
+        paymentVendor: order.paymentMethod === "SHOP_QR" ? { paymentQr: getQrImageUrl(order.vendor.paymentQr) } : null,
       })),
       pagination: buildPaginationMeta(total, page, pageSize),
     });

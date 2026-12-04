@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import Header from "@/components/Header";
 import VendorSidebar from "@/components/VendorSidebar";
 import { useLanguage } from "@/lib/LanguageContext";
 import CloudinaryImageUploader from "@/components/CloudinaryImageUploader";
+import { getQrImageUrl } from "@/lib/media";
 
 type VendorSettingsResponse = {
   vendor: {
@@ -17,6 +19,7 @@ type VendorSettingsResponse = {
     phone?: string | null;
     panNumber?: string | null;
     bankAccount?: string | null;
+    paymentQr?: string | null;
     isApproved: boolean;
     isSuspended: boolean;
   };
@@ -41,6 +44,7 @@ const emptyForm = {
   phone: "",
   panNumber: "",
   bankAccount: "",
+  paymentQr: "",
 };
 
 export default function VendorSettingsPage() {
@@ -75,6 +79,7 @@ export default function VendorSettingsPage() {
         phone: result.vendor?.phone || "",
         panNumber: result.vendor?.panNumber || "",
         bankAccount: result.vendor?.bankAccount || "",
+        paymentQr: result.vendor?.paymentQr || "",
       });
     }
 
@@ -188,6 +193,18 @@ export default function VendorSettingsPage() {
               <div className="md:col-span-2">
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("bank_account")}</label>
                 <input value={form.bankAccount} onChange={(event) => setForm((current) => ({ ...current, bankAccount: event.target.value }))} />
+              </div>
+              <div className="md:col-span-2 rounded-[8px] border border-border-light bg-[var(--bg-surface)] p-4">
+                <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">Shop payment QR</label>
+                <p className="mb-3 text-sm text-text-secondary">Customers can pay each shop directly at checkout. Transfer references remain pending until you verify them.</p>
+                <input aria-label="Shop payment QR URL" value={form.paymentQr} onChange={(event) => setForm((current) => ({ ...current, paymentQr: event.target.value }))} placeholder="Uploaded QR image URL" />
+                {form.paymentQr ? <div className="my-3 flex items-center gap-3"><Image unoptimized src={getQrImageUrl(form.paymentQr) || form.paymentQr} alt="Shop payment QR preview" width={144} height={144} className="h-36 w-36 rounded-[8px] border border-border-light bg-white object-contain" /><button type="button" className="btn-ghost" onClick={() => setForm((current) => ({ ...current, paymentQr: "" }))}>Remove QR</button></div> : null}
+                <CloudinaryImageUploader
+                  buttonLabel={form.paymentQr ? "Replace shop payment QR" : "Upload shop payment QR"}
+                  multiple={false}
+                  purpose="shop-qr"
+                  onUploaded={(urls) => setForm((current) => ({ ...current, paymentQr: urls[0] || current.paymentQr }))}
+                />
               </div>
             </div>
 

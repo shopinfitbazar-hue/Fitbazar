@@ -27,6 +27,8 @@ interface ProductApiItem {
     id: string;
     shopName: string;
     slug?: string | null;
+    whatsapp?: string | null;
+    tiktok?: string | null;
   };
   reviews?: Array<{ rating: number }>;
   _count?: {
@@ -56,6 +58,8 @@ const mapProductsToCards = (items: ProductApiItem[]): ProductCardProps[] =>
     images: product.images,
     vendorName: product.vendor?.shopName || "Fit Bazar",
     vendorSlug: product.vendor?.slug || undefined,
+    whatsapp: product.vendor?.whatsapp,
+    tiktok: product.vendor?.tiktok,
     rating: product.reviews?.length
       ? Number((product.reviews.reduce((sum, review) => sum + review.rating, 0) / product.reviews.length).toFixed(1))
       : undefined,
@@ -67,7 +71,6 @@ const mapProductsToCards = (items: ProductApiItem[]): ProductCardProps[] =>
   }));
 
 const sortOptions = [
-  { labelKey: "recommended", value: "newest" },
   { labelKey: "whats_new", value: "newest" },
   { labelKey: "popularity", value: "popularity" },
   { labelKey: "price_low_high", value: "price_asc" },

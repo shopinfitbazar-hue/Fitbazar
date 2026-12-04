@@ -392,6 +392,14 @@ export default function VendorProductsPage() {
                     images={imageList}
                     emptyText={t("no_images_uploaded_yet")}
                     showShowcasePreview
+                    onMove={(imageUrl, offset) => setForm((current) => {
+                      const images = current.images.split(",").map((item) => item.trim()).filter(Boolean);
+                      const index = images.indexOf(imageUrl);
+                      const target = index + offset;
+                      if (index < 0 || target < 0 || target >= images.length) return current;
+                      [images[index], images[target]] = [images[target], images[index]];
+                      return { ...current, images: images.join(", ") };
+                    })}
                     onMakeCover={makeCoverImage}
                     onRemove={(imageUrl) =>
                       setForm((current) => ({

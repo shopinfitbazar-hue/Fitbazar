@@ -58,9 +58,14 @@ export function getOptimizedImageUrl(url: string, options?: { width?: number; qu
   }
 
   const width = options?.width ?? 1200;
-  const quality = options?.quality ?? 80;
+  const quality = options?.quality ?? 88;
 
   return url.replace("/upload/", `/upload/f_auto,q_${quality},c_limit,w_${width}/`);
+}
+
+export function getQrImageUrl(url: string | null | undefined) {
+  if (!url || !isCloudinaryUrl(url) || !url.includes("/upload/")) return url ?? null;
+  return url.replace("/upload/", "/upload/f_png/");
 }
 
 export function getShowcaseImageUrl(
@@ -73,7 +78,7 @@ export function getShowcaseImageUrl(
 
   const width = options?.width ?? 900;
   const height = options?.height ?? 1200;
-  const quality = options?.quality ?? 82;
+  const quality = options?.quality ?? 88;
   const background = options?.background ?? "f7f1ea";
 
   return url.replace(

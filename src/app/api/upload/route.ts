@@ -3,6 +3,7 @@ import { v2 as cloudinary } from "cloudinary";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { requireVendorRequest } from "@/lib/server-auth";
+import { buildSignedUploadParams, parseUploadPurpose } from "@/lib/upload-policy";
 
 cloudinary.config({
   cloud_name: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
@@ -37,6 +38,10 @@ function hasCloudinaryConfig() {
 
 export async function POST(request: Request) {
   try {
+    const body = await request.json().catch(() => ({})) as { purpose?: unknown };
+    const purpose = parseUploadPurpose(body.purpose);
+    if (!purpose) return NextResponse.json({ error: "Unsupported image upload purpose." }, { status: 400 });
+
     const session = await getServerSession(authOptions);
     const bearerAuth = !session?.user && request.headers.has("authorization")
       ? await requireVendorRequest(request, { allowPending: true })
@@ -64,17 +69,17 @@ export async function POST(request: Request) {
     }
 
     const timestamp = Math.round(Date.now() / 1000);
-    const signature = cloudinary.utils.api_sign_request(
-      { timestamp, folder: "fit-bazar-products" },
-      process.env.CLOUDINARY_API_SECRET as string,
-    );
+    const params = buildSignedUploadParams(purpose, timestamp);
+    const signature = cloudinary.utils.api_sign_request(params, process.env.CLOUDINARY_API_SECRET as string);
 
     return NextResponse.json({
       timestamp,
       signature,
       cloudName: process.env.NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME,
       apiKey: process.env.CLOUDINARY_API_KEY,
-      folder: "fit-bazar-products",
+      folder: params.folder,
+      allowedFormats: params.allowed_formats,
+      purpose,
     });
   } catch (error) {
     console.error("CLOUDINARY_SIGNATURE_ERROR", error);

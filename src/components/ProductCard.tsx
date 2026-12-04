@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
-import { Heart, ShoppingBag, Star, Zap } from "lucide-react";
+import { Heart, MessageCircle, Music2, ShoppingBag, Star, Zap } from "lucide-react";
 import { memo, useMemo, useState } from "react";
 import { useWishlist } from "@/lib/wishlist";
 import { useCart } from "@/lib/cart";
@@ -22,6 +22,8 @@ export interface ProductCardProps {
   images: string[];
   vendorName: string;
   vendorSlug?: string;
+  whatsapp?: string | null;
+  tiktok?: string | null;
   rating?: number;
   reviewCount?: number;
   soldCount?: number;
@@ -57,6 +59,8 @@ function ProductCard({
   images,
   vendorName,
   vendorSlug,
+  whatsapp,
+  tiktok,
   rating,
   soldCount,
   sizes,
@@ -76,6 +80,8 @@ function ProductCard({
   const href = `/products/${slug || id}`;
   const image = getShowcaseImageUrl(getSafeImageUrl(images[0], FALLBACK_PRODUCT_IMAGE));
   const vendorPath = vendorSlug ? `/shop/${vendorSlug}` : null;
+  const whatsappNumber = whatsapp?.replace(/[^\d]/g, "");
+  const tiktokHandle = tiktok?.trim().replace(/^@/, "");
   const wishlisted = isInWishlist(id);
   const canShop = !session?.user || session.user.role === "CUSTOMER";
 
@@ -165,18 +171,11 @@ function ProductCard({
   };
 
   return (
-    <Link
-      href={href}
-      className="product-card group flex h-full min-w-0 snap-start flex-col overflow-hidden bg-card"
-    >
+    <article className="product-card group flex h-full min-w-0 snap-start flex-col overflow-hidden bg-card">
       <div className="relative aspect-[4/5] shrink-0 overflow-hidden rounded-md bg-[var(--bg-surface)]">
-        <SmartImage
-          src={image}
-          alt={name}
-          fill
-          sizes="(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 18vw"
-          className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.025]"
-        />
+        <Link href={href} aria-label={`View ${name}`} className="absolute inset-0 z-0">
+          <SmartImage src={image} alt={name} fill sizes="(max-width: 767px) 50vw, (max-width: 1279px) 33vw, 18vw" className="object-cover motion-safe:transition-transform motion-safe:duration-300 motion-safe:group-hover:scale-[1.025]" />
+        </Link>
 
 
         <div className="absolute left-2 top-2 flex flex-col gap-1">
@@ -214,7 +213,7 @@ function ProductCard({
       </div>
 
       <div className="flex flex-1 flex-col px-1 pb-2 pt-2">
-        <h3 className="line-clamp-2 text-[15px] font-semibold leading-tight text-text-primary">{name}</h3>
+        <h3 className="line-clamp-2 text-[15px] font-semibold leading-tight text-text-primary"><Link href={href} className="hover:text-fb-pink">{name}</Link></h3>
         <button
           type="button"
           onClick={(event) => {
@@ -227,6 +226,12 @@ function ProductCard({
         >
           {vendorName}
         </button>
+
+        {(whatsappNumber || tiktokHandle || vendorPath) ? <div className="mt-2 flex min-h-8 flex-wrap items-center gap-2">
+          {whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hi, I’m interested in ${name}.`)}`} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="inline-flex min-h-8 items-center gap-1 rounded-[6px] bg-[#e9f7ef] px-2 text-[11px] font-semibold text-[#167249]" aria-label={`Ask ${vendorName} about ${name} on WhatsApp`}><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a> : null}
+          {tiktokHandle ? <a href={`https://www.tiktok.com/@${encodeURIComponent(tiktokHandle)}`} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="inline-flex min-h-8 items-center gap-1 rounded-[6px] bg-[#f0f1f4] px-2 text-[11px] font-semibold text-text-primary" aria-label={`Visit ${vendorName} on TikTok`}><Music2 className="h-3.5 w-3.5" />TikTok</a> : null}
+          {!whatsappNumber && !tiktokHandle && vendorPath ? <Link href={vendorPath} className="text-[11px] font-semibold text-text-secondary hover:text-fb-pink">Visit shop</Link> : null}
+        </div> : null}
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
           <span className="text-[17px] font-bold leading-none text-[#89602d]">{formatPrice(price)}</span>
@@ -247,7 +252,7 @@ function ProductCard({
               type="button"
               disabled={cartPending}
               onClick={(event) => void handleAddToCart(event)}
-              className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[4px] border border-[#101827]/20 bg-white px-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-[#101827] hover:bg-[var(--bg-surface)] disabled:opacity-55 sm:px-3 sm:text-[11px]"
+              className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[6px] border border-[#101827]/20 bg-white px-2 text-[10px] font-semibold text-[#101827] hover:bg-[var(--bg-surface)] disabled:opacity-55 sm:px-3 sm:text-[11px]"
               aria-label={t("add_to_cart")}
             >
               <ShoppingBag className="h-3.5 w-3.5" />
@@ -257,7 +262,7 @@ function ProductCard({
               type="button"
               disabled={cartPending}
               onClick={(event) => void handleBuyNow(event)}
-              className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[4px] bg-[#101827] px-2 text-[10px] font-semibold uppercase tracking-[0.06em] text-white shadow-[0_10px_24px_rgba(16,24,39,0.18)] hover:bg-[#182337] disabled:opacity-55 sm:px-3 sm:text-[11px]"
+              className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-[6px] bg-[#101827] px-2 text-[10px] font-semibold text-white shadow-[0_10px_24px_rgba(16,24,39,0.18)] hover:bg-[#182337] disabled:opacity-55 sm:px-3 sm:text-[11px]"
               aria-label={t("buy_now")}
             >
               <Zap className="h-3.5 w-3.5" />
@@ -266,7 +271,7 @@ function ProductCard({
           </div>
         ) : null}
       </div>
-    </Link>
+    </article>
   );
 }
 

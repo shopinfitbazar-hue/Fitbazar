@@ -1,4 +1,5 @@
-import { allowsShopQr, bankReference, isVendorPaymentQrUrl } from "../src/lib/shop-payment";
+import { allowsShopQr, bankReference, detectShopQrMime, isVendorPaymentQrUrl } from "../src/lib/shop-payment";
+import { buildSignedUploadParams, parseUploadPurpose } from "../src/lib/upload-policy";
 import assert from "node:assert/strict";
 import {
   buildBroadcastRecipientReport,
@@ -15,7 +16,7 @@ import { isPrivateNoStorePath, privateNoStoreHeaders, publicCacheHeaders } from 
 import { getGoogleOAuthCallbackUrls, hasConfiguredGoogleOAuth } from "../src/lib/google-auth";
 import { redactSensitiveValue, safeErrorMessage } from "../src/lib/log-redaction";
 import { hasConfiguredMailTransport } from "../src/lib/mailer";
-import { getSafeImageUrl } from "../src/lib/media";
+import { getQrImageUrl, getSafeImageUrl } from "../src/lib/media";
 import { hasConfiguredConnectIps, hasConfiguredEsewa, hasConfiguredFonepay, hasConfiguredKhalti, hasConfiguredLocalCards } from "../src/lib/payment-config";
 import { allocateAmountAcrossSubtotals, buildVendorOrderBreakdown, calculateOrderAmounts, groupItemsByVendor } from "../src/lib/order-routing";
 import { isSupportedPaymentMethod, mapProviderMethod } from "../src/lib/payment-types";
@@ -263,6 +264,14 @@ run("safe image urls reject local machine hosts and malformed values", () => {
   assert.equal(getSafeImageUrl("https://images.example.com/banner.jpg", fallback), "https://images.example.com/banner.jpg");
 });
 
+run("shop QR delivery changes to PNG without resizing the uploaded code", () => {
+  assert.equal(
+    getQrImageUrl("https://res.cloudinary.com/fitbazar/image/upload/shop-qr.heic"),
+    "https://res.cloudinary.com/fitbazar/image/upload/f_png/shop-qr.heic",
+  );
+  assert.equal(getQrImageUrl("https://example.com/qr.png"), "https://example.com/qr.png");
+});
+
 run("admin broadcast notifications keep links local and content bounded", () => {
   assert.equal(normalizeBroadcastAudience("VENDORS"), "VENDORS");
   assert.equal(normalizeBroadcastAudience("bad-value"), "CUSTOMERS");
@@ -427,6 +436,22 @@ run("shop QR is only available for accepted, unpaid COD orders", () => {
   assert.equal(isVendorPaymentQrUrl("http://res.cloudinary.com/fitbazar/image/upload/pay-qr.png"), false);
   assert.equal(isVendorPaymentQrUrl("https://example.com/pay-qr.png"), false);
   for (const value of [null, {}, "", "A".repeat(65), "<html>"]) assert.equal(bankReference(value), null);
+  assert.equal(detectShopQrMime(Uint8Array.from([0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a])), "image/png");
+  assert.equal(detectShopQrMime(Uint8Array.from([0xff,0xd8,0xff,0x00])), "image/jpeg");
+  assert.equal(detectShopQrMime(Uint8Array.from([0x52,0x49,0x46,0x46,0,0,0,0,0x57,0x45,0x42,0x50])), "image/webp");
+  assert.equal(detectShopQrMime(Uint8Array.from(Buffer.from("not a png"))), null);
+});
+
+run("signed image uploads only allow supported formats and isolated purpose folders", () => {
+  assert.equal(parseUploadPurpose(undefined), "product");
+  assert.equal(parseUploadPurpose("shop-qr"), "shop-qr");
+  assert.equal(parseUploadPurpose("admin"), null);
+  assert.deepEqual(buildSignedUploadParams("product", 123), {
+    timestamp: 123,
+    folder: "fit-bazar-products",
+    allowed_formats: "jpg,jpeg,png,webp,heic,heif,avif",
+  });
+  assert.equal(buildSignedUploadParams("shop-qr", 123).folder, "fit-bazar-shop-qr");
 });
 
 run("shop QR checkout preview matches vendor order totals after coupon and shipping allocations", () => {

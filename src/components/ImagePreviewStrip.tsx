@@ -1,6 +1,6 @@
 "use client";
 
-import { Sparkles, Star, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Sparkles, Star, X } from "lucide-react";
 import { getSafeImageUrl, getShowcaseImageUrl, FALLBACK_PRODUCT_IMAGE } from "@/lib/media";
 import SmartImage from "@/components/ui/SmartImage";
 
@@ -8,6 +8,7 @@ type ImagePreviewStripProps = {
   images: string[];
   onRemove?: (imageUrl: string) => void;
   onMakeCover?: (imageUrl: string) => void;
+  onMove?: (imageUrl: string, offset: -1 | 1) => void;
   emptyText?: string;
   showShowcasePreview?: boolean;
 };
@@ -16,6 +17,7 @@ export default function ImagePreviewStrip({
   images,
   onRemove,
   onMakeCover,
+  onMove,
   emptyText = "No images selected yet.",
   showShowcasePreview = false,
 }: ImagePreviewStripProps) {
@@ -45,6 +47,10 @@ export default function ImagePreviewStrip({
             ) : null}
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
+            {onMove ? <div className="flex items-center gap-1" aria-label={`Reorder photo ${index + 1}`}>
+              <button type="button" disabled={index === 0} onClick={() => onMove(imageUrl, -1)} aria-label="Move photo earlier" className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-border-light disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button>
+              <button type="button" disabled={index === images.length - 1} onClick={() => onMove(imageUrl, 1)} aria-label="Move photo later" className="flex h-9 w-9 items-center justify-center rounded-[6px] border border-border-light disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
+            </div> : null}
             {onMakeCover && index !== 0 ? (
               <button
                 type="button"

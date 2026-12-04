@@ -13,6 +13,7 @@ import { getPublicVendorName } from "@/lib/public-vendor-identity";
 import { revalidateStorefrontCache } from "@/lib/storefront-cache";
 import { logger } from "@/lib/logger";
 import { sendCustomerMobilePush } from "@/lib/mobile-push";
+import { getQrImageUrl } from "@/lib/media";
 
 export type CheckoutItemInput = {
   productId: string;
@@ -316,7 +317,7 @@ export function getCheckoutVendorBreakdown(context: PreparedCheckoutContext): Ch
     couponDiscountTotal: context.couponDiscountTotal,
     shippingAmount: context.shippingAmount,
     vendorById,
-  });
+  }).map((vendor) => ({ ...vendor, paymentQr: getQrImageUrl(vendor.paymentQr) }));
 }
 
 export async function createOrdersFromCheckoutPayload(input: {

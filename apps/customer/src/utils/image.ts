@@ -3,7 +3,7 @@ import { API_BASE_URL } from "@/api/client";
 
 export const IMAGE_PLACEHOLDER = "L6PZfSi_.AyE_3t7t7R**0o#DgR4";
 
-export function optimizedImageUrl(value: string | null | undefined, width = 720, quality = 82) {
+export function optimizedImageUrl(value: string | null | undefined, width = 720, quality = 88) {
   if (!value) return null;
   const source = value.startsWith("/") ? `${API_BASE_URL}${value}` : value;
 
@@ -24,6 +24,19 @@ export function optimizedImageUrl(value: string | null | undefined, width = 720,
   }
 
   return source;
+}
+
+export function optimizedQrUrl(value: string | null | undefined) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.hostname === "res.cloudinary.com" && url.pathname.includes("/upload/")) {
+      return value.replace("/upload/", "/upload/f_png/");
+    }
+  } catch {
+    return value;
+  }
+  return value;
 }
 
 export function prefetchImages(values: Array<string | null | undefined>, width = 480) {

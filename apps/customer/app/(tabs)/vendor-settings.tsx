@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api } from "@/api/client";
@@ -8,9 +8,11 @@ import { Screen } from "@/components/Screen";
 import { pickAndUploadShopPaymentQr, pickProductImages } from "@/services/uploads";
 import { colors, radius, spacing } from "@/styles/theme";
 import { useVendorGuard } from "@/hooks/useVendorGuard";
+import { optimizedQrUrl } from "@/utils/image";
+import { StorefrontQr } from "@/components/StorefrontQr";
 
 type VendorSettings = {
-  vendor: { shopName: string; description: string | null; category: string | null; logo: string | null; banner: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; phone: string | null; panNumber: string | null; bankAccount: string | null; paymentQr: string | null; isApproved: boolean };
+  vendor: { id: string; shopName: string; description: string | null; category: string | null; logo: string | null; banner: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; phone: string | null; panNumber: string | null; bankAccount: string | null; paymentQr: string | null; isApproved: boolean };
   owner: { name: string | null; phone: string | null };
 };
 type ShopForm = {
@@ -22,6 +24,7 @@ export default function VendorSettingsScreen() {
   const showFeedback = useFeedback();
   const [form, setForm] = useState<ShopForm | null>(null);
   const [uploading, setUploading] = useState<"logo" | "banner" | "paymentQr" | null>(null);
+  const [uploadProgress, setUploadProgress] = useState("");
   const settings = useQuery({
     queryKey: ["vendor-settings"],
     queryFn: () => api.get<VendorSettings>("/api/vendor/settings"),
@@ -56,16 +59,35 @@ export default function VendorSettingsScreen() {
     setUploading(field);
     try {
       if (field === "paymentQr") {
-        const url = await pickAndUploadShopPaymentQr();
+        const url = await pickAndUploadShopPaymentQr(setUploadProgress);
         if (url) setForm((current) => current ? { ...current, paymentQr: url } : current);
       } else {
-        const [url] = await pickProductImages(false, 1);
+        const [url] = await pickProductImages(false, 1, setUploadProgress);
         if (url) setForm((current) => current ? { ...current, [field]: url } : current);
       }
     } catch (error) {
       showFeedback(error instanceof Error ? error.message : "Image upload failed.", "error");
     } finally {
       setUploading(null);
+      setUploadProgress("");
+    }
+  }
+
+  async function sharePaymentQr() {
+    if (!form?.paymentQr) return;
+    try {
+      const qrUrl = optimizedQrUrl(form.paymentQr) || form.paymentQr;
+      await Share.share({ title: `${form.shopName} payment QR`, message: qrUrl, url: qrUrl });
+    } catch {
+      showFeedback("Could not open the share menu.", "error");
+    }
+  }
+
+  async function shareStorefront(url: string) {
+    try {
+      await Share.share({ title: `${form?.shopName || "FitBazar shop"}`, message: url, url });
+    } catch {
+      showFeedback("Could not open the share menu.", "error");
     }
   }
 
@@ -81,6 +103,7 @@ export default function VendorSettingsScreen() {
       <View style={styles.socialRow}>{[
         ["logo-whatsapp", "WhatsApp", shop.whatsapp], ["logo-tiktok", "TikTok", shop.tiktok], ["logo-instagram", "Instagram", shop.instagram],
       ].filter((item) => item[2]).map(([icon, label, value]) => <View key={String(label)} style={styles.social}><Ionicons name={icon as "logo-whatsapp"} size={17} color={colors.goldDark}/><Text style={styles.socialLabel}>{label} · {value}</Text></View>)}</View>
+      <StorefrontQr shopId={shop.id} shopName={shop.shopName} onShare={(url) => void shareStorefront(url)} />
       <Text style={styles.helper}>Edit your shop details and social links here. Updates are shared with the FitBazar storefront.</Text>
     </View> : null}
     {form ? <View style={styles.panel}>
@@ -90,7 +113,7 @@ export default function VendorSettingsScreen() {
       <Field label="About your shop" value={form.description} multiline onChangeText={(description) => setForm({ ...form, description })}/>
       <View style={styles.imagesRow}>{(["logo", "banner"] as const).map((field) => <View key={field} style={styles.imageControl}>
         {form[field] ? <Image alt={field === "logo" ? "Shop logo preview" : "Shop cover preview"} source={{ uri: form[field] }} style={field === "logo" ? styles.logoPreview : styles.bannerPreview}/> : <View style={[styles.bannerPreview, styles.bannerEmpty]}><Ionicons name="image-outline" size={21} color={colors.goldDark}/></View>}
-        <Pressable disabled={uploading !== null} onPress={() => void upload(field)} style={styles.imageButton}><Ionicons name="cloud-upload-outline" size={15} color={colors.ink}/><Text style={styles.imageButtonText}>{uploading === field ? "Uploading" : field === "logo" ? "Shop logo" : "Cover photo"}</Text></Pressable>
+        <Pressable disabled={uploading !== null} onPress={() => void upload(field)} style={styles.imageButton}><Ionicons name="cloud-upload-outline" size={15} color={colors.ink}/><Text style={styles.imageButtonText}>{uploading === field ? uploadProgress || "Uploading" : field === "logo" ? "Shop logo" : "Cover photo"}</Text></Pressable>
       </View>)}</View>
       <Text style={styles.sectionTitle}>Customer contact</Text>
       <Field label="WhatsApp number with country code" value={form.whatsapp} keyboardType="phone-pad" onChangeText={(whatsapp) => setForm({ ...form, whatsapp })}/>
@@ -104,8 +127,8 @@ export default function VendorSettingsScreen() {
       <Field label="Bank account" value={form.bankAccount} onChangeText={(bankAccount) => setForm({ ...form, bankAccount })}/>
       <View style={styles.paymentQrPanel}>
         <View style={styles.paymentQrCopy}><Text style={styles.fieldLabel}>Shop payment QR</Text><Text style={styles.body}>Customers can scan this from checkout and submit the transfer reference for your confirmation.</Text></View>
-        {form.paymentQr ? <Image alt="Shop payment QR preview" source={{ uri: form.paymentQr }} resizeMode="contain" style={styles.paymentQrImage}/> : null}
-        <View style={styles.paymentQrActions}><Pressable disabled={uploading !== null} onPress={() => void upload("paymentQr")} style={styles.imageButton}><Ionicons name="qr-code-outline" size={15} color={colors.ink}/><Text style={styles.imageButtonText}>{uploading === "paymentQr" ? "Uploading" : form.paymentQr ? "Replace payment QR" : "Add payment QR"}</Text></Pressable>{form.paymentQr ? <Pressable accessibilityRole="button" onPress={() => setForm({ ...form, paymentQr: "" })}><Text style={styles.removeQr}>Remove</Text></Pressable> : null}</View>
+        {form.paymentQr ? <Image alt="Shop payment QR preview" source={{ uri: optimizedQrUrl(form.paymentQr) || form.paymentQr }} resizeMode="contain" style={styles.paymentQrImage}/> : null}
+        <View style={styles.paymentQrActions}><Pressable disabled={uploading !== null} onPress={() => void upload("paymentQr")} style={styles.imageButton}><Ionicons name="qr-code-outline" size={15} color={colors.ink}/><Text style={styles.imageButtonText}>{uploading === "paymentQr" ? uploadProgress || "Uploading" : form.paymentQr ? "Replace payment QR" : "Add payment QR"}</Text></Pressable>{form.paymentQr ? <><Pressable accessibilityRole="button" onPress={() => void sharePaymentQr()} style={styles.imageButton}><Ionicons name="share-social-outline" size={15} color={colors.ink}/><Text style={styles.imageButtonText}>Share payment QR</Text></Pressable><Pressable accessibilityRole="button" onPress={() => setForm({ ...form, paymentQr: "" })}><Text style={styles.removeQr}>Remove</Text></Pressable></> : null}</View>
       </View>
       <Pressable accessibilityRole="button" disabled={save.isPending || uploading !== null} onPress={() => form && save.mutate(form)} style={[styles.saveButton, (save.isPending || uploading !== null) && styles.disabled]}>{save.isPending ? <ActivityIndicator color={colors.surface}/> : <><Ionicons name="checkmark" size={18} color={colors.surface}/><Text style={styles.saveText}>Save shop page</Text></>}</Pressable>
     </View> : null}
