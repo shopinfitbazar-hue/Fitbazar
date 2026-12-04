@@ -47,6 +47,7 @@ function isRejectedSession(error: unknown) {
 }
 
 const googleCodeExchanges = new Map<string, Promise<void>>();
+const completedGoogleCodes = new Set<string>();
 
 export const useAuthStore = create<AuthState>((set, get) => ({
   user: null,
@@ -168,9 +169,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   },
 
   async loginWithGoogleCode(code) {
+    if (completedGoogleCodes.has(code)) return;
     const inFlight = googleCodeExchanges.get(code);
     if (inFlight) return inFlight;
-    if (get().user) return;
 
     const exchange = (async () => {
       set({ isLoading: true, error: null });
@@ -184,6 +185,11 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           isHydrated: true,
           isLoading: false,
         });
+        completedGoogleCodes.add(code);
+        if (completedGoogleCodes.size > 8) {
+          const oldest = completedGoogleCodes.values().next().value;
+          if (oldest) completedGoogleCodes.delete(oldest);
+        }
       } catch (error) {
         set({ error: errorMessage(error), isLoading: false });
         throw error;

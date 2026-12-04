@@ -12,6 +12,7 @@ export async function GET() {
       CONNECTIPS: hasConfiguredConnectIps(),
       FONEPAY: hasConfiguredFonepay(),
       LOCAL_CARD: hasConfiguredLocalCards(),
+      SHOP_QR: false,
     },
   });
 }

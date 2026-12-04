@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { expireExpiredPartnerships } from "@/lib/partner-program";
 import { prisma } from "@/lib/prisma";
 import { requireVendorRequest } from "@/lib/server-auth";
+import { isVendorPaymentQrUrl } from "@/lib/shop-payment";
 import { revalidateStorefrontCache } from "@/lib/storefront-cache";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,7 @@ export async function GET(request: Request) {
         phone: true,
         panNumber: true,
         bankAccount: true,
+        paymentQr: true,
         isApproved: true,
         isSuspended: true,
         isPartnered: true,
@@ -83,7 +85,12 @@ export async function PUT(request: Request) {
       phone?: string;
       panNumber?: string;
       bankAccount?: string;
+      paymentQr?: string;
     };
+
+    if (body.paymentQr !== undefined && body.paymentQr !== "" && !isVendorPaymentQrUrl(body.paymentQr)) {
+      return NextResponse.json({ error: "Upload a valid payment QR image first." }, { status: 400 });
+    }
 
     const social: Partial<Record<"whatsapp" | "instagram" | "tiktok", string | null>> = {};
     for (const field of ["whatsapp", "instagram", "tiktok"] as const) {
@@ -120,6 +127,7 @@ export async function PUT(request: Request) {
           phone: body.phone?.trim() || null,
           panNumber: body.panNumber?.trim() || null,
           bankAccount: body.bankAccount?.trim() || null,
+          ...(body.paymentQr !== undefined ? { paymentQr: body.paymentQr.trim() || null } : {}),
         },
       }),
     ]);

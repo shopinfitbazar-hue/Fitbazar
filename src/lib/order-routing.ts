@@ -72,3 +72,41 @@ export function allocateAmountAcrossSubtotals(totalAmount: number, subtotals: nu
 
   return allocations;
 }
+
+export function buildVendorOrderBreakdown(input: {
+  items: CanonicalOrderItem[];
+  couponDiscountTotal: number;
+  shippingAmount: number;
+  vendorById: Record<string, { vendorName: string; paymentQr: string | null }>;
+}) {
+  const itemsByVendor = groupItemsByVendor(input.items);
+  const vendorIds = Object.keys(itemsByVendor);
+  const subtotals = vendorIds.map((vendorId) => roundCurrency(
+    itemsByVendor[vendorId].reduce((sum, item) => sum + item.price * item.quantity, 0),
+  ));
+  const coupons = allocateAmountAcrossSubtotals(input.couponDiscountTotal, subtotals);
+  const shipping = allocateAmountAcrossSubtotals(input.shippingAmount, subtotals);
+
+  return vendorIds.map((vendorId, index) => {
+    const vendor = input.vendorById[vendorId];
+    if (!vendor) throw new Error("Vendor not found for one or more items.");
+    const couponDiscount = coupons[index] ?? 0;
+    const vendorShipping = shipping[index] ?? 0;
+    const { totalAmount } = calculateOrderAmounts({
+      items: itemsByVendor[vendorId],
+      commissionPct: 0,
+      couponDiscountAmount: couponDiscount,
+      shippingAmount: vendorShipping,
+    });
+
+    return {
+      vendorId,
+      vendorName: vendor.vendorName,
+      paymentQr: vendor.paymentQr,
+      itemSubtotal: subtotals[index] ?? 0,
+      couponDiscount,
+      shippingAmount: vendorShipping,
+      totalAmount,
+    };
+  });
+}

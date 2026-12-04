@@ -9,6 +9,7 @@ import { pickProductImages } from "@/services/uploads";
 import { colors, radius, spacing } from "@/styles/theme";
 import { money } from "@/utils/format";
 import { optimizedImageUrl } from "@/utils/image";
+import { useVendorGuard } from "@/hooks/useVendorGuard";
 
 type VendorProduct = {
   id: string;
@@ -40,6 +41,7 @@ type ProductForm = {
 const emptyForm: ProductForm = { id: "", name: "", category: "", description: "", price: "", compareAtPrice: "", stock: "0", sizes: "", colors: "", images: [] };
 
 export default function VendorProductsScreen() {
+  const hasVendorAccess = useVendorGuard();
   const client = useQueryClient();
   const showFeedback = useFeedback();
   const [form, setForm] = useState<ProductForm | null>(null);
@@ -47,6 +49,7 @@ export default function VendorProductsScreen() {
   const products = useQuery({
     queryKey: ["vendor-products"],
     queryFn: () => api.get<{ products: VendorProduct[] }>("/api/vendor/products?page=1&pageSize=50"),
+    enabled: hasVendorAccess,
   });
   const save = useMutation({
     mutationFn: async (value: ProductForm) => {
@@ -78,6 +81,8 @@ export default function VendorProductsScreen() {
     },
     onError: (error) => showFeedback(error instanceof Error ? error.message : "Product could not be saved.", "error"),
   });
+
+  if (!hasVendorAccess) return <Screen><ActivityIndicator color={colors.goldDark}/></Screen>;
 
   async function addImages() {
     if (!form || uploading || form.images.length >= 6) return;

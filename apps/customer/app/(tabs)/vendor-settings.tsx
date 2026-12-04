@@ -5,24 +5,27 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { api } from "@/api/client";
 import { useFeedback } from "@/components/FeedbackToast";
 import { Screen } from "@/components/Screen";
-import { pickProductImages } from "@/services/uploads";
+import { pickAndUploadShopPaymentQr, pickProductImages } from "@/services/uploads";
 import { colors, radius, spacing } from "@/styles/theme";
+import { useVendorGuard } from "@/hooks/useVendorGuard";
 
 type VendorSettings = {
-  vendor: { shopName: string; description: string | null; category: string | null; logo: string | null; banner: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; phone: string | null; panNumber: string | null; bankAccount: string | null; isApproved: boolean };
+  vendor: { shopName: string; description: string | null; category: string | null; logo: string | null; banner: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; phone: string | null; panNumber: string | null; bankAccount: string | null; paymentQr: string | null; isApproved: boolean };
   owner: { name: string | null; phone: string | null };
 };
 type ShopForm = {
-  shopName: string; description: string; category: string; logo: string; banner: string; whatsapp: string; instagram: string; tiktok: string; phone: string; panNumber: string; bankAccount: string; ownerName: string; ownerPhone: string;
+  shopName: string; description: string; category: string; logo: string; banner: string; whatsapp: string; instagram: string; tiktok: string; phone: string; panNumber: string; bankAccount: string; paymentQr: string; ownerName: string; ownerPhone: string;
 };
 export default function VendorSettingsScreen() {
+  const hasVendorAccess = useVendorGuard();
   const client = useQueryClient();
   const showFeedback = useFeedback();
   const [form, setForm] = useState<ShopForm | null>(null);
-  const [uploading, setUploading] = useState<"logo" | "banner" | null>(null);
+  const [uploading, setUploading] = useState<"logo" | "banner" | "paymentQr" | null>(null);
   const settings = useQuery({
     queryKey: ["vendor-settings"],
     queryFn: () => api.get<VendorSettings>("/api/vendor/settings"),
+    enabled: hasVendorAccess,
   });
   const save = useMutation({
     mutationFn: (body: ShopForm) => api.request<VendorSettings>("/api/vendor/settings", { method: "PUT", body }),
@@ -38,20 +41,27 @@ export default function VendorSettingsScreen() {
     onError: (error) => showFeedback(error instanceof Error ? error.message : "Shop changes could not be saved.", "error"),
   });
 
+  if (!hasVendorAccess) return <Screen><ActivityIndicator color={colors.goldDark}/></Screen>;
+
   function edit() {
     const vendor = settings.data?.vendor;
     const owner = settings.data?.owner;
     if (!vendor) return;
     setForm({
-      shopName: vendor.shopName || "", description: vendor.description || "", category: vendor.category || "", logo: vendor.logo || "", banner: vendor.banner || "", whatsapp: vendor.whatsapp || "", instagram: vendor.instagram || "", tiktok: vendor.tiktok || "", phone: vendor.phone || "", panNumber: vendor.panNumber || "", bankAccount: vendor.bankAccount || "", ownerName: owner?.name || "", ownerPhone: owner?.phone || "",
+      shopName: vendor.shopName || "", description: vendor.description || "", category: vendor.category || "", logo: vendor.logo || "", banner: vendor.banner || "", whatsapp: vendor.whatsapp || "", instagram: vendor.instagram || "", tiktok: vendor.tiktok || "", phone: vendor.phone || "", panNumber: vendor.panNumber || "", bankAccount: vendor.bankAccount || "", paymentQr: vendor.paymentQr || "", ownerName: owner?.name || "", ownerPhone: owner?.phone || "",
     });
   }
 
-  async function upload(field: "logo" | "banner") {
+  async function upload(field: "logo" | "banner" | "paymentQr") {
     setUploading(field);
     try {
-      const [url] = await pickProductImages(false, 1);
-      if (url) setForm((current) => current ? { ...current, [field]: url } : current);
+      if (field === "paymentQr") {
+        const url = await pickAndUploadShopPaymentQr();
+        if (url) setForm((current) => current ? { ...current, paymentQr: url } : current);
+      } else {
+        const [url] = await pickProductImages(false, 1);
+        if (url) setForm((current) => current ? { ...current, [field]: url } : current);
+      }
     } catch (error) {
       showFeedback(error instanceof Error ? error.message : "Image upload failed.", "error");
     } finally {
@@ -92,6 +102,11 @@ export default function VendorSettingsScreen() {
       <Field label="Owner phone" value={form.ownerPhone} keyboardType="phone-pad" onChangeText={(ownerPhone) => setForm({ ...form, ownerPhone })}/>
       <Field label="PAN number" value={form.panNumber} onChangeText={(panNumber) => setForm({ ...form, panNumber })}/>
       <Field label="Bank account" value={form.bankAccount} onChangeText={(bankAccount) => setForm({ ...form, bankAccount })}/>
+      <View style={styles.paymentQrPanel}>
+        <View style={styles.paymentQrCopy}><Text style={styles.fieldLabel}>Shop payment QR</Text><Text style={styles.body}>Customers can scan this from checkout and submit the transfer reference for your confirmation.</Text></View>
+        {form.paymentQr ? <Image alt="Shop payment QR preview" source={{ uri: form.paymentQr }} resizeMode="contain" style={styles.paymentQrImage}/> : null}
+        <View style={styles.paymentQrActions}><Pressable disabled={uploading !== null} onPress={() => void upload("paymentQr")} style={styles.imageButton}><Ionicons name="qr-code-outline" size={15} color={colors.ink}/><Text style={styles.imageButtonText}>{uploading === "paymentQr" ? "Uploading" : form.paymentQr ? "Replace payment QR" : "Add payment QR"}</Text></Pressable>{form.paymentQr ? <Pressable accessibilityRole="button" onPress={() => setForm({ ...form, paymentQr: "" })}><Text style={styles.removeQr}>Remove</Text></Pressable> : null}</View>
+      </View>
       <Pressable accessibilityRole="button" disabled={save.isPending || uploading !== null} onPress={() => form && save.mutate(form)} style={[styles.saveButton, (save.isPending || uploading !== null) && styles.disabled]}>{save.isPending ? <ActivityIndicator color={colors.surface}/> : <><Ionicons name="checkmark" size={18} color={colors.surface}/><Text style={styles.saveText}>Save shop page</Text></>}</Pressable>
     </View> : null}
   </Screen>;
@@ -103,5 +118,5 @@ function Field({ label, value, onChangeText, multiline = false, keyboardType = "
 
 const styles = StyleSheet.create({
   screen: { paddingTop: spacing.sm }, heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm }, eyebrow: { color: colors.goldDark, fontSize: 10, fontWeight: "900", letterSpacing: 1 }, title: { color: colors.ink, fontSize: 26, fontWeight: "900" }, editButton: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 5, borderRadius: radius.sm, backgroundColor: colors.gold, paddingHorizontal: 11 }, editLabel: { color: colors.ink, fontSize: 12, fontWeight: "900" }, panel: { gap: spacing.md, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.surface, padding: spacing.md }, banner: { width: "100%", height: 130, borderRadius: radius.sm, backgroundColor: colors.mist }, bannerEmpty: { alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.line, borderStyle: "dashed" }, shopIdentity: { flexDirection: "row", alignItems: "center", gap: spacing.sm }, logo: { width: 54, height: 54, borderRadius: radius.sm, backgroundColor: colors.mist }, logoEmpty: { alignItems: "center", justifyContent: "center" }, shopText: { flex: 1, gap: 3 }, shopName: { color: colors.ink, fontSize: 17, fontWeight: "900" }, body: { color: colors.inkMuted, fontSize: 12 }, status: { borderRadius: 14, backgroundColor: "#edf7f0", paddingHorizontal: 9, paddingVertical: 5 }, statusText: { color: colors.success, fontSize: 9, fontWeight: "900" }, description: { color: colors.ink, fontSize: 13, lineHeight: 20 }, socialRow: { gap: spacing.sm }, social: { flexDirection: "row", alignItems: "center", gap: 7 }, socialLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: "700" }, helper: { color: colors.inkMuted, fontSize: 11, lineHeight: 17, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.sm },
-  sectionTitle: { color: colors.ink, fontSize: 14, fontWeight: "900", marginTop: spacing.sm }, field: { gap: 5 }, fieldLabel: { color: colors.inkMuted, fontSize: 11, fontWeight: "800" }, input: { minHeight: 42, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.paper, paddingHorizontal: 11, color: colors.ink, fontSize: 14 }, multiline: { minHeight: 82, paddingTop: 10 }, imagesRow: { flexDirection: "row", gap: spacing.md }, imageControl: { flex: 1, alignItems: "center", gap: 7 }, logoPreview: { width: 78, height: 78, borderRadius: radius.sm, backgroundColor: colors.mist }, bannerPreview: { width: "100%", height: 78, borderRadius: radius.sm, backgroundColor: colors.mist }, imageButton: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 8 }, imageButtonText: { color: colors.ink, fontSize: 10, fontWeight: "800" }, saveButton: { minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: radius.sm, backgroundColor: colors.ink, marginTop: spacing.sm }, saveText: { color: colors.surface, fontWeight: "900" }, disabled: { opacity: 0.55 }, link: { color: colors.goldDark, fontWeight: "900" },
+  sectionTitle: { color: colors.ink, fontSize: 14, fontWeight: "900", marginTop: spacing.sm }, field: { gap: 5 }, fieldLabel: { color: colors.inkMuted, fontSize: 11, fontWeight: "800" }, input: { minHeight: 42, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.paper, paddingHorizontal: 11, color: colors.ink, fontSize: 14 }, multiline: { minHeight: 82, paddingTop: 10 }, imagesRow: { flexDirection: "row", gap: spacing.md }, imageControl: { flex: 1, alignItems: "center", gap: 7 }, logoPreview: { width: 78, height: 78, borderRadius: radius.sm, backgroundColor: colors.mist }, bannerPreview: { width: "100%", height: 78, borderRadius: radius.sm, backgroundColor: colors.mist }, imageButton: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 8 }, imageButtonText: { color: colors.ink, fontSize: 10, fontWeight: "800" }, paymentQrPanel: { gap: spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, padding: spacing.sm }, paymentQrCopy: { gap: 4 }, paymentQrImage: { width: 160, height: 160, alignSelf: "center" }, paymentQrActions: { flexDirection: "row", alignItems: "center", gap: spacing.md }, removeQr: { color: colors.danger, fontSize: 11, fontWeight: "800" }, saveButton: { minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: radius.sm, backgroundColor: colors.ink, marginTop: spacing.sm }, saveText: { color: colors.surface, fontWeight: "900" }, disabled: { opacity: 0.55 }, link: { color: colors.goldDark, fontWeight: "900" },
 });

@@ -4,16 +4,18 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { colors, radius, spacing } from "@/styles/theme";
 
 export default function OrderSuccessScreen() {
-  const { order } = useLocalSearchParams<{ order?: string }>();
+  const { order, payment } = useLocalSearchParams<{ order?: string; payment?: string }>();
+  const isShopQr = payment === "SHOP_QR";
+  const paymentLabel = payment === "ESEWA" ? "eSewa" : payment === "KHALTI" ? "Khalti" : payment === "CONNECTIPS" ? "connectIPS" : payment === "FONEPAY" ? "Fonepay" : payment === "LOCAL_CARD" ? "Card" : isShopQr ? "Shop QR · verification pending" : "Cash on Delivery";
   return (
     <View style={styles.screen}>
       <View style={styles.icon}><Ionicons name="checkmark" size={48} color={colors.surface}/></View>
-      <Text style={styles.title}>Order Placed Successfully!</Text>
-      <Text style={styles.subtitle}>Thank you for your order. Your order has been placed and is being processed.</Text>
+      <Text style={styles.title}>{isShopQr ? "Payment reference sent" : "Order Placed Successfully!"}</Text>
+      <Text style={styles.subtitle}>{isShopQr ? "Your order is waiting for the shop to verify your transfer. We will notify you when payment is confirmed." : "Thank you for your order. Your order has been placed and is being processed."}</Text>
       <View style={styles.details}>
         <View style={styles.row}><Text style={styles.label}>Order ID</Text><Text style={styles.value}>{order || "FITBAZAR"}</Text></View>
         <View style={styles.row}><Text style={styles.label}>Order Date</Text><Text style={styles.value}>{new Date().toLocaleDateString()}</Text></View>
-        <View style={styles.row}><Text style={styles.label}>Payment Method</Text><Text style={styles.value}>Cash on Delivery</Text></View>
+        <View style={styles.row}><Text style={styles.label}>Payment Method</Text><Text style={styles.value}>{paymentLabel}</Text></View>
       </View>
       <Pressable accessibilityRole="button" onPress={() => router.replace("/orders")} style={styles.primary}><Text style={styles.primaryText}>Track Order</Text></Pressable>
       <Pressable accessibilityRole="button" onPress={() => router.replace("/")} style={styles.secondary}><Text style={styles.secondaryText}>Continue Shopping</Text></Pressable>

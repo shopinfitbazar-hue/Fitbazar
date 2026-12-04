@@ -8,6 +8,7 @@ import { Screen } from "@/components/Screen";
 import { colors, radius, spacing } from "@/styles/theme";
 import { money, shortDate } from "@/utils/format";
 import { optimizedImageUrl } from "@/utils/image";
+import { useVendorGuard } from "@/hooks/useVendorGuard";
 
 type VendorOrder = {
   id: string;
@@ -26,12 +27,16 @@ type VendorDashboardData = {
 };
 
 export default function VendorHomeScreen() {
+  const hasVendorAccess = useVendorGuard();
   const dashboard = useQuery({
     queryKey: ["vendor-dashboard"],
     queryFn: () => api.get<VendorDashboardData>("/api/vendor/stats"),
     refetchInterval: 60_000,
+    enabled: hasVendorAccess,
   });
   const data = dashboard.data;
+
+  if (!hasVendorAccess) return <Screen><ActivityIndicator color={colors.goldDark}/></Screen>;
 
   return (
     <Screen refreshing={dashboard.isRefetching} onRefresh={() => void dashboard.refetch()} contentStyle={styles.screen}>

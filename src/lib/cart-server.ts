@@ -16,7 +16,7 @@ export function serializeCartItem(item: {
     compareAtPrice: number | null;
     images: string[];
     vendorId: string;
-    vendor: { shopName: string; slug: string; isPartnered?: boolean | null };
+    vendor: { shopName: string; slug: string; isPartnered?: boolean | null; paymentQr?: string | null };
   };
 }) {
   return {
@@ -33,6 +33,7 @@ export function serializeCartItem(item: {
     vendorId: item.product.vendorId,
     vendorName: getPublicVendorName(item.product.vendor),
     vendorSlug: getPublicVendorSlug(item.product.vendor),
+    paymentQr: item.product.vendor.paymentQr || null,
     quantity: item.quantity,
     size: item.size || undefined,
     color: item.color || undefined,
@@ -56,6 +57,7 @@ async function fetchProductsForCart(productIds: string[]) {
           isPartnered: true,
           isApproved: true,
           isSuspended: true,
+          paymentQr: true,
         },
       },
     },
@@ -187,6 +189,7 @@ export async function addCustomerCartItem(
           shopName: true,
           slug: true,
           isPartnered: true,
+          paymentQr: true,
         },
       },
     },
@@ -222,7 +225,7 @@ export async function updateCustomerCartItem(userId: string, itemId: string, qua
       product: {
         include: {
           vendor: {
-            select: { shopName: true, slug: true, isPartnered: true, isApproved: true, isSuspended: true },
+            select: { shopName: true, slug: true, isPartnered: true, isApproved: true, isSuspended: true, paymentQr: true },
           },
         },
       },

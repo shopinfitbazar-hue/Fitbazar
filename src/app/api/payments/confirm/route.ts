@@ -24,7 +24,7 @@ export async function POST(req: Request) {
     body = (await req.json()) as ConfirmBody;
     const method = typeof body.method === "string" ? body.method.toUpperCase() : "";
 
-    if (!isSupportedPaymentMethod(method) || method === "COD") {
+    if (!isSupportedPaymentMethod(method) || method === "COD" || method === "SHOP_QR") {
       return NextResponse.json({ error: "Unsupported payment confirmation method." }, { status: 400 });
     }
 

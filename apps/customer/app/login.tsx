@@ -37,6 +37,7 @@ function GoogleSignInButton() {
   const showFeedback = useFeedback();
 
   async function signIn() {
+    const previousAccessToken = useAuthStore.getState().accessToken;
     try {
       if (!googleWebClientId) {
         throw new Error("Google sign-in is being configured. Please use email login for now.");
@@ -62,8 +63,9 @@ function GoogleSignInButton() {
       const user = useAuthStore.getState().user;
       router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
     } catch (error) {
-      const user = useAuthStore.getState().user;
-      if (user) {
+      const auth = useAuthStore.getState();
+      if (auth.user && auth.accessToken !== previousAccessToken) {
+        const user = auth.user;
         router.replace(user.role === "VENDOR" ? "/(tabs)/vendor" : "/");
         return;
       }

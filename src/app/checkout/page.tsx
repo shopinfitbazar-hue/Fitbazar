@@ -54,6 +54,7 @@ function CheckoutPageInner() {
     CONNECTIPS: true,
     FONEPAY: true,
     LOCAL_CARD: true,
+    SHOP_QR: false,
   });
   const accountRole = session?.user?.role;
 

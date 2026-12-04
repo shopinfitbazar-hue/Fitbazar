@@ -9,6 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { getPublicVendorName, getPublicVendorSlug } from "@/lib/public-vendor-identity";
 import { isDeliveryMethod } from "@/lib/shipping";
 import { logger } from "@/lib/logger";
+import { bankReference } from "@/lib/shop-payment";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,7 @@ export async function GET(request: Request) {
               slug: true,
               logo: true,
               isPartnered: true,
+              paymentQr: true,
             },
           },
           shopQr: { select: { reference: true } },
@@ -75,6 +77,7 @@ export async function GET(request: Request) {
               slug: getPublicVendorSlug(order.vendor) ?? null,
               logo: null,
             },
+        paymentVendor: order.paymentMethod === "SHOP_QR" ? { paymentQr: order.vendor.paymentQr } : null,
       })),
       pagination: buildPaginationMeta(total, page, pageSize),
     });
@@ -91,7 +94,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const auth = await requireMobileCustomer(request);
-    const body = (await request.json()) as Partial<CheckoutPayload> & { idempotencyKey?: string };
+    const body = (await request.json()) as Partial<CheckoutPayload> & { idempotencyKey?: string; paymentReferences?: unknown };
     const paymentMethod = typeof body.paymentMethod === "string" ? body.paymentMethod.toUpperCase() : "";
     const idempotencyKey = readIdempotencyKey(request, body);
     const requestPayload = { ...body };
@@ -105,7 +108,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Unsupported payment method." }, { status: 400 });
     }
 
-    if (paymentMethod !== "COD") {
+    if (paymentMethod !== "COD" && paymentMethod !== "SHOP_QR") {
       return NextResponse.json(
         { error: "Online payments must be initiated through the mobile payment initiation endpoint." },
         { status: 400 },
@@ -118,7 +121,7 @@ export async function POST(request: Request) {
 
     const result = await runIdempotent({
       userId: auth.user.id,
-      scope: "mobile:orders:create:cod",
+      scope: `mobile:orders:create:${paymentMethod.toLowerCase()}`,
       key: idempotencyKey,
       requestPayload,
       handler: async () => {
@@ -129,7 +132,25 @@ export async function POST(request: Request) {
           couponCode: body.couponCode,
           deliveryMethod: body.deliveryMethod as "standard" | "express" | "pickup",
         });
-        const orders = await createOrdersFromCheckoutPayload({ context });
+        let paymentReferences: Record<string, string> | undefined;
+        if (paymentMethod === "SHOP_QR") {
+          if (!body.paymentReferences || typeof body.paymentReferences !== "object" || Array.isArray(body.paymentReferences)) {
+            const error = new Error("Add a bank or wallet reference for every shop before placing the order.");
+            error.name = "SHOP_QR_REFERENCE_REQUIRED";
+            throw error;
+          }
+          paymentReferences = {};
+          for (const vendorId of Array.from(new Set(context.items.map((item) => item.vendorId)))) {
+            const reference = bankReference((body.paymentReferences as Record<string, unknown>)[vendorId]);
+            if (!reference) {
+              const error = new Error("Add a valid bank or wallet reference for every shop before placing the order.");
+              error.name = "SHOP_QR_REFERENCE_REQUIRED";
+              throw error;
+            }
+            paymentReferences[vendorId] = reference;
+          }
+        }
+        const orders = await createOrdersFromCheckoutPayload({ context, paymentReferences });
 
         return {
           payload: {

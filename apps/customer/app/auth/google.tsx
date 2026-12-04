@@ -25,6 +25,7 @@ export default function GoogleAuthCallbackScreen() {
     const code = firstParam(params.code);
     const state = firstParam(params.state);
     const error = firstParam(params.error);
+    const previousAccessToken = useAuthStore.getState().accessToken;
 
     async function complete() {
       try {
@@ -41,8 +42,9 @@ export default function GoogleAuthCallbackScreen() {
         const user = useAuthStore.getState().user;
         router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
       } catch (caught) {
-        if (useAuthStore.getState().user) {
-          const user = useAuthStore.getState().user;
+        const auth = useAuthStore.getState();
+        if (auth.user && auth.accessToken !== previousAccessToken) {
+          const user = auth.user;
           router.replace(user?.role === "VENDOR" ? "/(tabs)/vendor" : "/");
           return;
         }

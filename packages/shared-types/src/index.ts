@@ -22,6 +22,7 @@ export const SUPPORTED_PAYMENT_METHODS = [
   "CONNECTIPS",
   "FONEPAY",
   "LOCAL_CARD",
+  "SHOP_QR",
 ] as const;
 export type SupportedPaymentMethod = (typeof SUPPORTED_PAYMENT_METHODS)[number];
 
@@ -142,6 +143,7 @@ export type CartItemDto = {
   vendorId: string;
   vendorName: string;
   vendorSlug?: string | null;
+  paymentQr?: string | null;
   quantity: number;
   size?: string;
   color?: string;
@@ -217,6 +219,8 @@ export type CheckoutPayloadDto = {
   couponCode?: string;
   deliveryMethod: DeliveryMethod;
   idempotencyKey?: string;
+  paymentReference?: string;
+  paymentReferences?: Record<string, string>;
 };
 
 export type OrderItemDto = {
@@ -249,6 +253,7 @@ export type OrderDto = {
   updatedAt: string | Date;
   items: OrderItemDto[];
   vendor?: PublicVendorSummary | null;
+  paymentVendor?: { paymentQr?: string | null } | null;
   deliveryAssignment?: {
     status: DeliveryAssignmentStatus;
     pickupAt?: string | Date | null;

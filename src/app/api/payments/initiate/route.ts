@@ -38,6 +38,9 @@ export async function POST(req: Request) {
     if (!isSupportedPaymentMethod(paymentMethod)) {
       return NextResponse.json({ error: "Unsupported payment method." }, { status: 400 });
     }
+    if (paymentMethod === "SHOP_QR") {
+      return NextResponse.json({ error: "Shop QR payments are completed directly in the customer app." }, { status: 400 });
+    }
 
     if (!isDeliveryMethod(body.deliveryMethod || "")) {
       return NextResponse.json({ error: "Unsupported delivery method." }, { status: 400 });

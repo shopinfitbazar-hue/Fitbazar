@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -11,9 +11,10 @@ import { pickShopQrImage } from "@/services/uploads";
 import { colors, radius, spacing } from "@/styles/theme";
 import { money, shortDate } from "@/utils/format";
 import { optimizedImageUrl } from "@/utils/image";
+import { useVendorGuard } from "@/hooks/useVendorGuard";
 
 type Status = "PENDING" | "RECEIVED" | "PACKED" | "HANDED_TO_DELIVERY" | "DELIVERED" | "CANCELLED" | "DISPUTED";
-type VendorOrder = { id: string; orderNumber: string; status: Status; totalAmount: number; createdAt: string; paymentMethod: string; paymentStatus: string; customer: { name: string | null; phone?: string | null }; items: Array<{ id: string; quantity: number; product: { name: string; images: string[] } }> };
+type VendorOrder = { id: string; orderNumber: string; status: Status; totalAmount: number; createdAt: string; paymentMethod: string; paymentStatus: string; paymentReference?: string | null; customer: { name: string | null; phone?: string | null }; items: Array<{ id: string; quantity: number; product: { name: string; images: string[] } }> };
 const filters: Array<{ label: string; value: string }> = [{ label: "All", value: "ALL" }, { label: "New", value: "PENDING" }, { label: "Accepted", value: "RECEIVED" }, { label: "Packed", value: "PACKED" }, { label: "In transit", value: "HANDED_TO_DELIVERY" }];
 const nextStatus: Partial<Record<Status, { status: Status; label: string }>> = {
   PENDING: { status: "RECEIVED", label: "Accept order" },
@@ -22,6 +23,7 @@ const nextStatus: Partial<Record<Status, { status: Status; label: string }>> = {
 };
 
 export default function VendorOrdersScreen() {
+  const hasVendorAccess = useVendorGuard();
   const [filter, setFilter] = useState("ALL");
   const client = useQueryClient();
   const showFeedback = useFeedback();
@@ -29,6 +31,7 @@ export default function VendorOrdersScreen() {
     queryKey: ["vendor-orders", filter],
     queryFn: () => api.get<{ orders: VendorOrder[] }>(`/api/vendor/orders?status=${filter}&page=1&pageSize=50`),
     refetchInterval: 45_000,
+    enabled: hasVendorAccess,
   });
   const update = useMutation({
     mutationFn: ({ id, status }: { id: string; status: Status }) => api.patch<{ order: { id: string; status: Status } }>(`/api/vendor/orders/${encodeURIComponent(id)}/status`, { status }),
@@ -39,17 +42,27 @@ export default function VendorOrdersScreen() {
     },
     onError: (error) => showFeedback(error instanceof Error ? error.message : "Could not update order.", "error"),
   });
+  const verifyPayment = useMutation({
+    mutationFn: (id: string) => api.patch<{ success: true; paymentStatus: string }>(`/api/vendor/orders/${encodeURIComponent(id)}/payment`, { verified: true }),
+    onSuccess: async () => {
+      showFeedback("Payment marked verified. The customer has been notified.", "success");
+      await client.invalidateQueries({ queryKey: ["vendor-orders"] });
+    },
+    onError: (error) => showFeedback(error instanceof Error ? error.message : "Could not verify this payment.", "error"),
+  });
+
+  if (!hasVendorAccess) return <Screen><ActivityIndicator color={colors.goldDark}/></Screen>;
 
   return <Screen refreshing={orders.isRefetching} onRefresh={() => void orders.refetch()} contentStyle={styles.screen}>
     <View><Text style={styles.eyebrow}>VENDOR WORKSPACE</Text><Text accessibilityRole="header" style={styles.title}>Orders</Text><Text style={styles.subtitle}>Review each order and move it forward.</Text></View>
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{filters.map((item) => <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: filter === item.value }} onPress={() => setFilter(item.value)} style={[styles.filter, filter === item.value && styles.filterSelected]}><Text style={[styles.filterText, filter === item.value && styles.filterTextSelected]}>{item.label}</Text></Pressable>)}</ScrollView>
     {orders.isLoading && !orders.data ? <ActivityIndicator color={colors.goldDark}/> : null}
     {orders.isError ? <View style={styles.empty}><Text style={styles.emptyTitle}>Orders could not load</Text><Text style={styles.subtitle}>{orders.error instanceof Error ? orders.error.message : "Check your connection and retry."}</Text><Pressable onPress={() => void orders.refetch()}><Text style={styles.link}>Try again</Text></Pressable></View> : null}
-    {orders.data?.orders.length ? orders.data.orders.map((order) => <OrderCard key={order.id} order={order} updating={update.isPending && update.variables?.id === order.id} onUpdate={(status) => update.mutate({ id: order.id, status })}/>) : orders.data ? <View style={styles.empty}><Ionicons name="receipt-outline" size={26} color={colors.goldDark}/><Text style={styles.emptyTitle}>No orders here yet</Text><Text style={styles.subtitle}>New customer orders will show up in this list.</Text></View> : null}
+    {orders.data?.orders.length ? orders.data.orders.map((order) => <OrderCard key={order.id} order={order} updating={update.isPending && update.variables?.id === order.id} verifying={verifyPayment.isPending && verifyPayment.variables === order.id} onUpdate={(status) => update.mutate({ id: order.id, status })} onVerifyPayment={() => Alert.alert("Verify shop payment", "Only confirm after the transfer reference is visible in your bank or wallet account.", [{ text: "Cancel", style: "cancel" }, { text: "I verified the transfer", onPress: () => verifyPayment.mutate(order.id) }])}/>) : orders.data ? <View style={styles.empty}><Ionicons name="receipt-outline" size={26} color={colors.goldDark}/><Text style={styles.emptyTitle}>No orders here yet</Text><Text style={styles.subtitle}>New customer orders will show up in this list.</Text></View> : null}
   </Screen>;
 }
 
-function OrderCard({ order, updating, onUpdate }: { order: VendorOrder; updating: boolean; onUpdate: (status: Status) => void }) {
+function OrderCard({ order, updating, verifying, onUpdate, onVerifyPayment }: { order: VendorOrder; updating: boolean; verifying: boolean; onUpdate: (status: Status) => void; onVerifyPayment: () => void }) {
   const action = nextStatus[order.status];
   return <View style={styles.card}>
     <View style={styles.orderHeading}><View style={styles.orderTitle}><Text style={styles.orderNumber}>{order.orderNumber}</Text><Text style={styles.subtitle}>{shortDate(order.createdAt)} · {order.customer.name || "Customer"}</Text></View><View style={styles.statusPill}><Text style={styles.statusText}>{order.status.replaceAll("_", " ")}</Text></View></View>
@@ -57,6 +70,7 @@ function OrderCard({ order, updating, onUpdate }: { order: VendorOrder; updating
       const image = item.product.images[0] ? optimizedImageUrl(item.product.images[0], 120) : null;
       return <View key={item.id} style={styles.itemRow}>{image ? <Image alt={item.product.name} source={{ uri: image }} style={styles.thumb}/> : <View style={styles.thumbPlaceholder}><Ionicons name="shirt-outline" size={18} color={colors.inkMuted}/></View>}<Text numberOfLines={2} style={styles.itemName}>{item.product.name}</Text><Text style={styles.quantity}>×{item.quantity}</Text></View>;
     })}
+    {order.paymentMethod === "SHOP_QR" ? <View style={styles.paymentBox}><Text style={styles.paymentTitle}>Shop QR transfer · {order.paymentStatus}</Text><Text style={styles.paymentReference}>Reference: {order.paymentReference || "Not provided"}</Text>{order.paymentStatus === "PENDING" && order.paymentReference ? <Pressable accessibilityRole="button" disabled={verifying} onPress={onVerifyPayment} style={[styles.verifyButton, verifying && styles.disabled]}><Ionicons name="checkmark-circle-outline" size={17} color={colors.ink}/><Text style={styles.actionText}>{verifying ? "Verifying..." : "Confirm payment received"}</Text></Pressable> : null}</View> : null}
     <View style={styles.cardFooter}><View><Text style={styles.subtitle}>Order total</Text><Text style={styles.total}>{money(order.totalAmount)}</Text></View>{action && action.status === "RECEIVED" ? <View style={styles.acceptActions}><SwipeAccept disabled={updating} onAccept={() => onUpdate(action.status)}/><Pressable accessibilityRole="button" disabled={updating} onPress={() => onUpdate(action.status)} style={[styles.actionButton, updating && styles.disabled]}><Text style={styles.actionText}>{updating ? "Updating..." : "Tap to accept"}</Text><Ionicons name="arrow-forward" size={16} color={colors.ink}/></Pressable></View> : action ? <Pressable accessibilityRole="button" disabled={updating} onPress={() => onUpdate(action.status)} style={[styles.actionButton, updating && styles.disabled]}><Text style={styles.actionText}>{updating ? "Updating..." : action.label}</Text><Ionicons name="arrow-forward" size={16} color={colors.ink}/></Pressable> : <Text style={styles.subtitle}>No action needed</Text>}</View>
     <OrderPaymentQr order={order}/>
   </View>;
@@ -162,6 +176,10 @@ const styles = StyleSheet.create({
   qrImage: { width: 150, height: 150, alignSelf: "flex-start", backgroundColor: colors.surface },
   qrNote: { color: colors.inkMuted, fontSize: 11, lineHeight: 17 },
   qrButton: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, alignSelf: "flex-start", borderRadius: radius.sm, backgroundColor: colors.gold, paddingHorizontal: 12 },
+  paymentBox: { gap: 6, borderRadius: radius.sm, backgroundColor: colors.mist, padding: spacing.sm },
+  paymentTitle: { color: colors.ink, fontSize: 12, fontWeight: "900" },
+  paymentReference: { color: colors.inkMuted, fontSize: 12 },
+  verifyButton: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: radius.sm, backgroundColor: colors.gold, paddingHorizontal: 12 },
   disabled: { opacity: 0.6 },
   empty: { alignItems: "center", gap: spacing.sm, borderRadius: radius.md, backgroundColor: colors.surface, padding: spacing.xl },
   emptyTitle: { color: colors.ink, fontSize: 16, fontWeight: "900" },

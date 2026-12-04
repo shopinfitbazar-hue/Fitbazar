@@ -61,6 +61,16 @@ function ShopPayment({ order }: {order:OrderDto}) {
   </View>;
 }
 
+function VendorQrPayment({ order }: { order: OrderDto }) {
+  const image = order.paymentVendor?.paymentQr;
+  return <View style={styles.shopPaymentBox}>
+    <View style={styles.shopPaymentHeading}><Ionicons name="qr-code-outline" size={17} color={colors.goldDark}/><Text style={styles.shopPaymentTitle}>Shop QR payment · {order.paymentStatus}</Text></View>
+    {image ? <Image alt={`${order.vendor?.shopName || "Shop"} payment QR`} accessibilityLabel={`${order.vendor?.shopName || "Shop"} payment QR`} source={{ uri: image }} resizeMode="contain" style={styles.shopPaymentQr}/> : <Text style={styles.date}>Payment QR is not available. Contact FitBazar support.</Text>}
+    <Text style={styles.date}>Transfer reference: {order.paymentReference || "Not provided"}</Text>
+    <Text style={styles.date}>{order.paymentStatus === "PAID" ? "The shop verified your payment." : "The shop will verify the transfer before dispatch."}</Text>
+  </View>;
+}
+
 export default function OrdersScreen() {
   const user = useAuthStore((state) => state.user);
   const showFeedback = useFeedback();
@@ -117,7 +127,7 @@ export default function OrdersScreen() {
               </View>
               <Text style={styles.vendor}>{order.vendor?.shopName || "FitBazar vendor"}</Text>
               <OrderTimeline order={order} />
-              {order.shopQr && <ShopPayment order={order} />}
+              {order.paymentMethod === "SHOP_QR" ? <VendorQrPayment order={order}/> : order.shopQr ? <ShopPayment order={order} /> : null}
               <View style={styles.row}>
                 <Text style={styles.date}>{shortDate(order.createdAt)} · {order.paymentMethod}</Text>
                 <Text style={styles.amount}>{money(order.totalAmount)}</Text>
@@ -168,6 +178,10 @@ const styles = StyleSheet.create({
   timelineLine: { position: "absolute", top: 8, left: "10%", right: "10%", height: 2, backgroundColor: colors.line },
   timelineProgress: { position: "absolute", top: 8, left: "10%", height: 2, maxWidth: "80%", backgroundColor: colors.goldDark },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.sm },
+  shopPaymentBox: { gap: spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.mist, padding: spacing.sm },
+  shopPaymentHeading: { flexDirection: "row", alignItems: "center", gap: 6 },
+  shopPaymentTitle: { color: colors.ink, fontSize: 12, fontWeight: "900" },
+  shopPaymentQr: { width: 190, height: 190, alignSelf: "center", backgroundColor: colors.surface },
   actionButton: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: spacing.xs, borderRadius: radius.sm, backgroundColor: colors.mist, paddingHorizontal: spacing.md },
   actionText: { color: colors.ink, fontSize: 11, fontWeight: "800" },
 });

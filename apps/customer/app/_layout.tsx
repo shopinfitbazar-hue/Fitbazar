@@ -1,9 +1,10 @@
-import { Component, type ErrorInfo, type ReactNode } from "react";
-import { Stack } from "expo-router";
+import { Component, type ErrorInfo, type ReactNode, useEffect } from "react";
+import { router, Stack, useSegments } from "expo-router";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { Pressable, StatusBar, StyleSheet, Text, View } from "react-native";
 import { AppProviders } from "@/providers/AppProviders";
 import { colors } from "@/styles/theme";
+import { useAuthStore } from "@/state/auth";
 
 type BoundaryState = {
   error: Error | null;
@@ -41,6 +42,7 @@ export default function RootLayout() {
       <RootErrorBoundary>
         <AppProviders>
           <StatusBar barStyle="dark-content" backgroundColor={colors.paper} />
+          <RoleRouteGuard />
           <Stack
             screenOptions={{
               contentStyle: { backgroundColor: colors.paper },
@@ -72,6 +74,24 @@ export default function RootLayout() {
       </RootErrorBoundary>
     </GestureHandlerRootView>
   );
+}
+
+function RoleRouteGuard() {
+  const segments = useSegments() as string[];
+  const role = useAuthStore((state) => state.user?.role);
+  const isHydrated = useAuthStore((state) => state.isHydrated);
+  const customerOnlyRoutes = new Set(["cart", "checkout", "wishlist", "orders", "order-success", "account", "addresses", "coupons", "referrals", "support", "recently-viewed", "style-reel", "notifications", "search", "product"]);
+  const isVendorRoute = segments.some((segment) => segment.startsWith("vendor"));
+  const isCustomerRoute = segments.some((segment) => customerOnlyRoutes.has(segment));
+
+  useEffect(() => {
+    if (!isHydrated) return;
+    if (role === "VENDOR" && isCustomerRoute) router.replace("/(tabs)/vendor");
+    else if (role === "CUSTOMER" && isVendorRoute) router.replace("/(tabs)");
+    else if (!role && isVendorRoute) router.replace("/login");
+  }, [isHydrated, isCustomerRoute, isVendorRoute, role]);
+
+  return null;
 }
 
 const styles = StyleSheet.create({

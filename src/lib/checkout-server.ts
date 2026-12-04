@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { prisma } from "@/lib/prisma";
-import { allocateAmountAcrossSubtotals, calculateOrderAmounts, groupItemsByVendor, roundCurrency, type CanonicalOrderItem } from "@/lib/order-routing";
+import { buildVendorOrderBreakdown, calculateOrderAmounts, groupItemsByVendor, roundCurrency, type CanonicalOrderItem } from "@/lib/order-routing";
 import { isSupportedPaymentMethod, type SupportedPaymentMethod } from "@/lib/payment-types";
 import { getShippingAmount, isDeliveryMethod, type DeliveryMethod } from "@/lib/shipping";
 import { publicProductVendorFilter, publicProductVisibilityFilter } from "@/lib/public-storefront";
@@ -63,6 +63,7 @@ type ProductRecord = {
     shopName: string;
     commissionPct: number;
     isPartnered: boolean;
+    paymentQr: string | null;
   };
 };
 
@@ -80,6 +81,16 @@ export type PreparedCheckoutContext = {
   grandTotal: number;
   products: ProductRecord[];
   productMap: Map<string, ProductRecord>;
+};
+
+export type CheckoutVendorBreakdown = {
+  vendorId: string;
+  vendorName: string;
+  paymentQr: string | null;
+  itemSubtotal: number;
+  couponDiscount: number;
+  shippingAmount: number;
+  totalAmount: number;
 };
 
 type OrderForEmail = {
@@ -199,6 +210,10 @@ export async function prepareCheckoutContext(customerId: string, payload: Checko
     throw buildCheckoutError("PRODUCT_NOT_FOUND", "One or more products are no longer available.");
   }
 
+  if (payload.paymentMethod === "SHOP_QR" && products.some((product) => !product.vendor.paymentQr)) {
+    throw buildCheckoutError("SHOP_QR_UNAVAILABLE", "One or more shops have not added a payment QR yet. Choose another payment method.");
+  }
+
   const productMap = new Map(products.map((product) => [product.id, product]));
 
   const normalizedItems = payload.items.map((item) => {
@@ -288,19 +303,32 @@ export async function prepareCheckoutContext(customerId: string, payload: Checko
   };
 }
 
+export function getCheckoutVendorBreakdown(context: PreparedCheckoutContext): CheckoutVendorBreakdown[] {
+  const vendorById = Object.fromEntries(context.products.map((product) => [product.vendorId, {
+    vendorName: getPublicVendorName(product.vendor),
+    paymentQr: product.vendor.paymentQr,
+  }]));
+  if (context.items.some((item) => !vendorById[item.vendorId])) {
+    throw buildCheckoutError("VENDOR_NOT_FOUND", "Vendor not found for one or more items.");
+  }
+  return buildVendorOrderBreakdown({
+    items: context.items,
+    couponDiscountTotal: context.couponDiscountTotal,
+    shippingAmount: context.shippingAmount,
+    vendorById,
+  });
+}
+
 export async function createOrdersFromCheckoutPayload(input: {
   context: PreparedCheckoutContext;
   paymentReference?: string;
+  paymentReferences?: Record<string, string>;
   checkoutGroupId?: string;
 }) {
-  const { context, paymentReference, checkoutGroupId } = input;
+  const { context, paymentReference, paymentReferences, checkoutGroupId } = input;
   const itemsByVendor = groupItemsByVendor(context.items);
-  const vendorIds = Object.keys(itemsByVendor);
-  const vendorSubtotals = vendorIds.map((vendorId) =>
-    roundCurrency(itemsByVendor[vendorId].reduce((sum, item) => sum + item.price * item.quantity, 0)),
-  );
-  const couponAllocations = allocateAmountAcrossSubtotals(context.couponDiscountTotal, vendorSubtotals);
-  const shippingAllocations = allocateAmountAcrossSubtotals(context.shippingAmount, vendorSubtotals);
+  const breakdown = getCheckoutVendorBreakdown(context);
+  const vendorIds = breakdown.map((entry) => entry.vendorId);
   let didCreateOrders = false;
 
   const orders = await prisma.$transaction(async (tx) => {
@@ -344,8 +372,8 @@ export async function createOrdersFromCheckoutPayload(input: {
         throw buildCheckoutError("VENDOR_NOT_FOUND", "Vendor not found for one or more items.");
       }
 
-      const couponShare = couponAllocations[index] ?? 0;
-      const shippingShare = shippingAllocations[index] ?? 0;
+      const couponShare = breakdown[index]?.couponDiscount ?? 0;
+      const shippingShare = breakdown[index]?.shippingAmount ?? 0;
       const { totalAmount, commissionAmt, vendorPayout } = calculateOrderAmounts({
         items: vendorItems,
         commissionPct: 0, // Fit Bazar covers platform commission during the free launch.
@@ -365,15 +393,15 @@ export async function createOrdersFromCheckoutPayload(input: {
           vendorPayout,
           status: "PENDING",
           paymentMethod: context.paymentMethod,
-          paymentStatus: context.paymentMethod === "COD" ? "PENDING" : "PAID",
-          paymentReference: paymentReference ?? undefined,
+          paymentStatus: context.paymentMethod === "COD" || context.paymentMethod === "SHOP_QR" ? "PENDING" : "PAID",
+          paymentReference: paymentReferences?.[vendorId] ?? paymentReference ?? undefined,
           deliveryAddress: {
             ...context.address,
             email: context.address.email || context.customerEmail,
             deliveryMethod: context.deliveryMethod,
             shippingAmount: shippingShare,
             couponDiscount: couponShare,
-            paymentReference: paymentReference ?? undefined,
+            paymentReference: paymentReferences?.[vendorId] ?? paymentReference ?? undefined,
           },
           items: {
             create: vendorItems.map((item) => ({
@@ -414,15 +442,19 @@ export async function createOrdersFromCheckoutPayload(input: {
         data: [
           {
             userId: context.customerId,
-            title: "Order placed successfully",
-            message: `Your order ${orderNumber} has been placed with ${getPublicVendorName(vendor)}.`,
+            title: context.paymentMethod === "SHOP_QR" ? "Shop payment submitted" : "Order placed successfully",
+            message: context.paymentMethod === "SHOP_QR"
+              ? `Your transfer reference for ${orderNumber} was sent to ${getPublicVendorName(vendor)} for verification.`
+              : `Your order ${orderNumber} has been placed with ${getPublicVendorName(vendor)}.`,
             type: "ORDER",
             link: "/account/orders",
           },
           {
             userId: vendor.userId,
-            title: "New order received",
-            message: `Order ${orderNumber} is waiting for confirmation.`,
+            title: context.paymentMethod === "SHOP_QR" ? "Shop QR payment to verify" : "New order received",
+            message: context.paymentMethod === "SHOP_QR"
+              ? `Order ${orderNumber} includes a customer transfer reference. Verify it in your bank app.`
+              : `Order ${orderNumber} is waiting for confirmation.`,
             type: "ORDER",
             link: "/vendor/orders",
           },
@@ -454,8 +486,10 @@ export async function createOrdersFromCheckoutPayload(input: {
   if (didCreateOrders) {
     const orderNumbers = orders.map((order) => order.orderNumber).join(", ");
     await sendCustomerMobilePush([context.customerId], {
-      title: orders.length > 1 ? "Orders placed successfully" : "Order placed successfully",
-      body: `${orderNumbers} ${orders.length > 1 ? "are" : "is"} confirmed. We will notify you at every step.`,
+      title: context.paymentMethod === "SHOP_QR" ? "Shop payment submitted" : orders.length > 1 ? "Orders placed successfully" : "Order placed successfully",
+      body: context.paymentMethod === "SHOP_QR"
+        ? `Your transfer reference for ${orderNumbers} is waiting for shop verification.`
+        : `${orderNumbers} ${orders.length > 1 ? "are" : "is"} confirmed. We will notify you at every step.`,
       link: "/orders",
       type: "ORDER",
     }).catch((error) => {
@@ -602,6 +636,8 @@ export function mapCheckoutErrorToResponse(error: unknown) {
     case "INSUFFICIENT_STOCK":
     case "COUPON_INVALID":
     case "VENDOR_NOT_FOUND":
+    case "SHOP_QR_UNAVAILABLE":
+    case "SHOP_QR_REFERENCE_REQUIRED":
       return { status: 400, message: error.message };
     default:
       if (error.message.includes("not configured yet") || error.message.includes("not wired yet")) {

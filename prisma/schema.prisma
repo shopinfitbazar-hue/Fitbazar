@@ -235,6 +235,7 @@ model Vendor {
   district           String?
   panNumber          String?
   bankAccount        String?
+  paymentQr          String?
   bankName           String?
   accountNumber      String?
   accountHolder      String?

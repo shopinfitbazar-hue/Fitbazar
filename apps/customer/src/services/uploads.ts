@@ -57,9 +57,8 @@ export async function pickShopQrImage() {
   if (!permission.granted) throw new Error("Allow photo access to attach your payment QR.");
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
-    allowsEditing: true,
-    aspect: [1, 1],
-    quality: 0.9,
+    allowsEditing: false,
+    quality: 1,
   });
   if (result.canceled) return null;
   const asset = result.assets[0];
@@ -68,4 +67,26 @@ export async function pickShopQrImage() {
   const mime = asset.mimeType === "image/png" ? "image/png" : asset.mimeType === "image/jpeg" ? "image/jpeg" : "";
   if (!mime) throw new Error("Choose a PNG or JPEG QR image.");
   return { uri: asset.uri, mime };
+}
+
+export async function pickAndUploadShopPaymentQr() {
+  const image = await pickShopQrImage();
+  if (!image) return null;
+
+  const signature = await api.post<CloudinarySignature>("/api/upload", {});
+  const form = new FormData();
+  form.append("file", {
+    uri: image.uri,
+    name: `fitbazar-shop-payment-${Date.now()}.${image.mime === "image/png" ? "png" : "jpg"}`,
+    type: image.mime,
+  } as unknown as Blob);
+  form.append("api_key", signature.apiKey);
+  form.append("timestamp", String(signature.timestamp));
+  form.append("signature", signature.signature);
+  form.append("folder", signature.folder);
+
+  const response = await fetch(`https://api.cloudinary.com/v1_1/${signature.cloudName}/image/upload`, { method: "POST", body: form });
+  const uploaded = (await response.json()) as { secure_url?: string; error?: { message?: string } };
+  if (!response.ok || !uploaded.secure_url) throw new Error(uploaded.error?.message || "Payment QR upload failed.");
+  return uploaded.secure_url;
 }

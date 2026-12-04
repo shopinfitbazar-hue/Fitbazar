@@ -1,4 +1,4 @@
-import { allowsShopQr, bankReference } from "../src/lib/shop-payment";
+import { allowsShopQr, bankReference, isVendorPaymentQrUrl } from "../src/lib/shop-payment";
 import assert from "node:assert/strict";
 import {
   buildBroadcastRecipientReport,
@@ -17,7 +17,7 @@ import { redactSensitiveValue, safeErrorMessage } from "../src/lib/log-redaction
 import { hasConfiguredMailTransport } from "../src/lib/mailer";
 import { getSafeImageUrl } from "../src/lib/media";
 import { hasConfiguredConnectIps, hasConfiguredEsewa, hasConfiguredFonepay, hasConfiguredKhalti, hasConfiguredLocalCards } from "../src/lib/payment-config";
-import { allocateAmountAcrossSubtotals, calculateOrderAmounts, groupItemsByVendor } from "../src/lib/order-routing";
+import { allocateAmountAcrossSubtotals, buildVendorOrderBreakdown, calculateOrderAmounts, groupItemsByVendor } from "../src/lib/order-routing";
 import { isSupportedPaymentMethod, mapProviderMethod } from "../src/lib/payment-types";
 import {
   normalizeProductLookupTerm,
@@ -409,6 +409,7 @@ run("local cards only show when Khalti and card flag are both enabled", () => {
 
 run("supported payment methods stay constrained and human-readable", () => {
   assert.equal(isSupportedPaymentMethod("COD"), true);
+  assert.equal(isSupportedPaymentMethod("SHOP_QR"), true);
   assert.equal(isSupportedPaymentMethod("BANK_TRANSFER"), false);
   assert.equal(mapProviderMethod("LOCAL_CARD"), "Local Cards");
   assert.equal(mapProviderMethod("CONNECTIPS"), "connectIPS");
@@ -422,7 +423,27 @@ run("shop QR is only available for accepted, unpaid COD orders", () => {
   assert.ok(!allowsShopQr({...order,paymentStatus:"PAID"}));
   assert.ok(!allowsShopQr({...order,paymentMethod:"KHALTI"}));
   assert.equal(bankReference("  TX-1234 "), "TX-1234");
+  assert.equal(isVendorPaymentQrUrl("https://res.cloudinary.com/fitbazar/image/upload/pay-qr.png"), true);
+  assert.equal(isVendorPaymentQrUrl("http://res.cloudinary.com/fitbazar/image/upload/pay-qr.png"), false);
+  assert.equal(isVendorPaymentQrUrl("https://example.com/pay-qr.png"), false);
   for (const value of [null, {}, "", "A".repeat(65), "<html>"]) assert.equal(bankReference(value), null);
+});
+
+run("shop QR checkout preview matches vendor order totals after coupon and shipping allocations", () => {
+  const breakdown = buildVendorOrderBreakdown({
+    items: [
+      { productId: "p1", vendorId: "v1", price: 100, quantity: 2 },
+      { productId: "p2", vendorId: "v2", price: 300, quantity: 1 },
+    ],
+    couponDiscountTotal: 25,
+    shippingAmount: 10,
+    vendorById: {
+      v1: { vendorName: "Shop One", paymentQr: "https://res.cloudinary.com/fitbazar/image/upload/qr-1.png" },
+      v2: { vendorName: "Shop Two", paymentQr: "https://res.cloudinary.com/fitbazar/image/upload/qr-2.png" },
+    },
+  });
+  assert.deepEqual(breakdown.map((vendor) => vendor.totalAmount), [194, 291]);
+  assert.equal(breakdown.reduce((sum, vendor) => sum + vendor.totalAmount, 0), 485);
 });
 
 console.log("All launch guardrail tests passed.");
