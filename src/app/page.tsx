@@ -61,6 +61,7 @@ async function getHomepageSiteSettings() {
 const homepageProductVendorFilter = {
   isApproved: true,
   isSuspended: false,
+  deletedAt: null,
 };
 
 const homepageProductInclude = {
@@ -155,6 +156,7 @@ async function queryHomepageData() {
       where: {
         isApproved: true,
         isSuspended: false,
+        deletedAt: null,
         isPartnered: true,
         isTopShop: true,
       },
@@ -178,6 +180,7 @@ async function queryHomepageData() {
       where: {
         isApproved: true,
         isSuspended: false,
+        deletedAt: null,
       },
       include: {
         reviews: {

@@ -432,6 +432,7 @@ export const translations: Record<string, Record<Language, string>> = {
   myReviews: { en: "Reviews", ne: "समीक्षाहरू" },
   dashboard: { en: "Dashboard", ne: "ड्यासबोर्ड" },
   analytics: { en: "Analytics", ne: "विश्लेषण" },
+  reports_archives: { en: "Reports & Archives", ne: "रिपोर्ट र अभिलेख" },
   settings: { en: "Settings", ne: "सेटिङहरू" },
   total_orders: { en: "Total Orders", ne: "कुल अर्डरहरू" },
   total_spent: { en: "Total Spent", ne: "कुल खर्च" },

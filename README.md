@@ -40,7 +40,7 @@ NEXTAUTH_URL="http://localhost:3002"
 NEXTAUTH_SECRET="replace-with-a-long-random-secret"
 ```
 
-`NEXT_PUBLIC_SITE_URL` and `NEXTAUTH_URL` must match the exact dev or production host you are actually using. In production, set both to `https://fit-bazar.com` so email buttons point to the live site instead of localhost.
+`NEXT_PUBLIC_SITE_URL` and `NEXTAUTH_URL` must match the exact dev or production host you are actually using. The verified production canonical host is `https://www.fit-bazar.com`; set both to it so callbacks and email links avoid an extra redirect.
 
 ### Google Sign-In
 
@@ -55,7 +55,7 @@ Google Console configuration:
 
 - Authorized JavaScript origin for local: `http://localhost:3002`
 - Authorized redirect URI for local: `http://localhost:3002/api/auth/callback/google`
-- Authorized redirect URI for production: `https://fit-bazar.com/api/auth/callback/google`
+- Authorized redirect URI for production: `https://www.fit-bazar.com/api/auth/callback/google`
 
 Behavior:
 

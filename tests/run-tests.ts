@@ -36,12 +36,21 @@ import { getShippingAmount } from "../src/lib/shipping";
 import { buildAppUrl, hashOpaqueToken } from "../src/lib/tokens";
 import { t } from "../src/lib/translations";
 import { getVendorAccessState } from "../src/lib/vendor-access";
+import { getPreviousNepalDayRange, parseNepalDateRange } from "../src/lib/report-period";
+import { buildAdminReportPdf } from "../src/lib/report-pdf";
 import { resolveCredentialMobileApp } from "../src/lib/mobile-app-role";
 import { formatPriceNpr as formatSharedPriceNpr, toQueryString } from "../packages/shared-utils/src";
 
 function run(name: string, fn: () => void) {
   fn();
   console.log(`PASS ${name}`);
+}
+
+function runAsync(name: string, fn: () => Promise<void>) {
+  void fn().then(() => console.log(`PASS ${name}`)).catch((error) => {
+    console.error(`FAIL ${name}`, error);
+    process.exitCode = 1;
+  });
 }
 
 function restoreEnv(previous: Record<string, string | undefined>) {
@@ -116,6 +125,31 @@ run("vendor access state blocks pending and suspended vendors", () => {
   assert.deepEqual(getVendorAccessState({ isApproved: true, isSuspended: false }), { canOperate: true, reason: null });
   assert.equal(getVendorAccessState({ isApproved: false, isSuspended: false }).reason, "Vendor pending approval");
   assert.equal(getVendorAccessState({ isApproved: true, isSuspended: true }).reason, "Vendor suspended");
+  assert.equal(getVendorAccessState({ isApproved: true, isSuspended: true, deletedAt: new Date() }).reason, "Vendor deleted");
+});
+
+run("admin report dates use Nepal midnight boundaries and reject invalid ranges", () => {
+  const day = parseNepalDateRange("2026-12-04", "2026-12-04");
+  assert.equal(day?.periodStart.toISOString(), "2026-12-03T18:15:00.000Z");
+  assert.equal(day?.periodEnd.toISOString(), "2026-12-04T18:15:00.000Z");
+  assert.equal(parseNepalDateRange("2026-12-05", "2026-12-04"), null);
+  assert.equal(parseNepalDateRange("2026-01-01", "2027-01-02"), null);
+  const previous = getPreviousNepalDayRange(new Date("2026-12-04T18:30:00.000Z"));
+  assert.equal(previous.startDate, "2026-12-04");
+  assert.equal(getPreviousNepalDayRange(new Date("2026-12-04T18:14:59.999Z")).startDate, "2026-12-03");
+});
+
+runAsync("admin PDF renderer emits a valid PDF document", async () => {
+  const range = parseNepalDateRange("2026-12-04", "2026-12-04")!;
+  const pdf = await buildAdminReportPdf("Daily platform report", range, {
+    vendors: { total: 12, new: 1, active: 10, suspended: 1, deleted: 0 },
+    customers: { total: 20, new: 2 },
+    products: { total: 40, active: 35, new: 3 },
+    orders: { total: 4, pending: 1, accepted: 1, cancelled: 0, completed: 2, verifiedSalesNpr: 1200, verifiedPaymentsNpr: 1200, pendingPaymentsNpr: 0, paymentMethods: { COD: 3, SHOP_QR: 1 } },
+    activity: { shopVisits: 2, productViews: 5, whatsappClicks: 1, tiktokClicks: 1, adminActions: 2, systemErrors: "Unavailable" },
+  });
+  assert.equal(pdf.subarray(0, 5).toString("ascii"), "%PDF-");
+  assert.ok(pdf.byteLength > 500);
 });
 
 run("shared mobile sign-in routes vendor accounts to vendor-scoped access", () => {

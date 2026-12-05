@@ -16,6 +16,7 @@ interface AdminVendor {
   shopName: string;
   isApproved: boolean;
   isSuspended: boolean;
+  deletedAt?: string | null;
   isPartnered: boolean;
   isTopShop: boolean;
   verificationStatus?: string;
@@ -779,11 +780,41 @@ export default function AdminDashboard() {
       partnerPaymentNote?: string;
     },
   ) => {
-    await fetch(`/api/admin/vendors/${id}`, {
+    const response = await fetch(`/api/admin/vendors/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({}));
+      setMessage(data.error || "Could not update vendor.");
+      return;
+    }
+    await Promise.all([refreshAdminVendors(), refreshAdminStats()]);
+  };
+
+  const removeVendor = async (vendor: AdminVendor) => {
+    const confirmedShopName = window.prompt(
+      `This removes ${vendor.shopName} and its products from public listings. Existing orders and audit history will be retained. Type the exact shop name to continue:`,
+      "",
+    );
+    if (confirmedShopName === null) return;
+    if (confirmedShopName.trim() !== vendor.shopName) {
+      setMessage("Shop name did not match. Nothing was changed.");
+      return;
+    }
+
+    const response = await fetch(`/api/admin/vendors/${vendor.id}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmShopName: confirmedShopName.trim() }),
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage(data.error || "Could not remove vendor.");
+      return;
+    }
+    setMessage(`${vendor.shopName} removed from public listings. ${data.productsHidden} products hidden; ${data.historicalOrdersRetained} historical orders retained.`);
     await Promise.all([refreshAdminVendors(), refreshAdminStats()]);
   };
 
@@ -1327,6 +1358,7 @@ export default function AdminDashboard() {
                 <div key={vendor.id} className="flex flex-col gap-3 rounded-[8px] border border-border-light p-4 md:flex-row md:items-center md:justify-between">
                   <div>
                     <div className="text-[14px] font-semibold text-text-primary">{vendor.shopName}</div>
+                    {vendor.deletedAt ? <span className="badge badge-orange mt-1 inline-flex">Removed from platform</span> : null}
                     <div className="mt-1 text-[13px] text-text-secondary">{vendor.user.name} • {vendor.user.email}</div>
                     <div className="text-[12px] text-text-muted">
                       {vendor._count.products} {t("products").toLowerCase()} • {vendor.isApproved ? t("approved") : t("pending")}
@@ -1382,9 +1414,12 @@ export default function AdminDashboard() {
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" onClick={() => updateVendor(vendor.id, { isApproved: true, isSuspended: false })} className="btn-primary px-4 py-2">{t("approve")}</button>
-                    <button type="button" onClick={() => updateVendor(vendor.id, { isSuspended: !vendor.isSuspended })} className="btn-ghost px-4 py-2">{vendor.isSuspended ? t("unsuspend") : t("suspend")}</button>
-                    {!vendor.isPartnered ? (
+                    {!vendor.deletedAt ? <>
+                      <button type="button" onClick={() => updateVendor(vendor.id, { isApproved: true, isSuspended: false })} className="btn-primary px-4 py-2">{t("approve")}</button>
+                      <button type="button" onClick={() => updateVendor(vendor.id, { isSuspended: !vendor.isSuspended })} className="btn-ghost px-4 py-2">{vendor.isSuspended ? t("unsuspend") : t("suspend")}</button>
+                      <button type="button" onClick={() => void removeVendor(vendor)} className="btn-ghost px-4 py-2 text-red-700">Remove vendor</button>
+                    </> : null}
+                    {!vendor.deletedAt && !vendor.isPartnered ? (
                       <>
                         <button type="button" onClick={() => updateVendor(vendor.id, { partnerAction: "APPROVE", partnerPlan: "MONTHLY" })} className="btn-ghost px-4 py-2">
                           Partner 1 mo
@@ -1393,7 +1428,7 @@ export default function AdminDashboard() {
                           Partner 1 yr
                         </button>
                       </>
-                    ) : (
+                    ) : !vendor.deletedAt ? (
                       <>
                         <button type="button" onClick={() => updateVendor(vendor.id, { partnerAction: "RENEW", partnerPlan: "MONTHLY" })} className="btn-ghost px-4 py-2">
                           Renew 1 mo
@@ -1405,20 +1440,20 @@ export default function AdminDashboard() {
                           {t("remove_partner")}
                         </button>
                       </>
-                    )}
-                    {vendor.partnerStatus === "PENDING" ? (
+                    ) : null}
+                    {!vendor.deletedAt && vendor.partnerStatus === "PENDING" ? (
                       <button type="button" onClick={() => updateVendor(vendor.id, { partnerAction: "REJECT" })} className="btn-ghost px-4 py-2">
                         Reject partner
                       </button>
                     ) : null}
-                    {vendor.isPartnered ? (
+                    {!vendor.deletedAt && vendor.isPartnered ? (
                       <button type="button" onClick={() => updateVendor(vendor.id, { isTopShop: !vendor.isTopShop })} className="btn-ghost px-4 py-2">
                         {vendor.isTopShop ? t("remove_top_shop") : t("mark_top_shop")}
                       </button>
                     ) : null}
-                    <button type="button" onClick={() => updateVendor(vendor.id, { adminNotes: vendor.adminNotes || "" })} className="btn-ghost px-4 py-2">
+                    {!vendor.deletedAt ? <button type="button" onClick={() => updateVendor(vendor.id, { adminNotes: vendor.adminNotes || "" })} className="btn-ghost px-4 py-2">
                       {t("save_notes")}
-                    </button>
+                    </button> : null}
                   </div>
                 </div>
               ))}

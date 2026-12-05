@@ -37,11 +37,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         isPartnered: true,
         isTopShop: true,
         partnerExpiresAt: true,
+        deletedAt: true,
       },
     });
 
     if (!currentVendor) {
       return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
+    }
+    if (currentVendor.deletedAt) {
+      return NextResponse.json({ error: "This vendor has been removed and cannot be edited." }, { status: 410 });
     }
 
     const inferredPartnerAction =
@@ -79,9 +83,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       body.isTopShop !== undefined ||
       Boolean(inferredPartnerAction);
 
-    const vendor = await prisma.vendor.update({
-      where: { id },
-      data: {
+    const [vendor] = await prisma.$transaction([
+      prisma.vendor.update({
+        where: { id },
+        data: {
         ...(body.isApproved !== undefined ? { isApproved: body.isApproved } : {}),
         ...(body.isSuspended !== undefined ? { isSuspended: body.isSuspended } : {}),
         ...(nextIsPartnered !== undefined ? { isPartnered: nextIsPartnered } : {}),
@@ -117,17 +122,32 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           : {}),
         ...(body.verificationStatus !== undefined ? { verificationStatus: body.verificationStatus.trim().toUpperCase() } : {}),
         ...(body.adminNotes !== undefined ? { adminNotes: body.adminNotes.trim() || null } : {}),
-      },
-      include: {
-        user: {
-          select: {
-            id: true,
-            name: true,
-            email: true,
+        },
+        include: {
+          user: {
+            select: {
+              id: true,
+              name: true,
+              email: true,
+            },
           },
         },
-      },
-    });
+      }),
+      prisma.adminActionLog.create({
+        data: {
+          actorUserId: auth.session.user.id,
+          action: body.isSuspended === true ? "VENDOR_SUSPENDED" : body.isSuspended === false ? "VENDOR_UNSUSPENDED" : "VENDOR_UPDATED",
+          entityType: "VENDOR",
+          entityId: id,
+          details: {
+            ...(body.isApproved !== undefined ? { isApproved: body.isApproved } : {}),
+            ...(body.isSuspended !== undefined ? { isSuspended: body.isSuspended } : {}),
+            ...(body.verificationStatus !== undefined ? { verificationStatus: body.verificationStatus } : {}),
+            ...(inferredPartnerAction ? { partnerAction: inferredPartnerAction } : {}),
+          },
+        },
+      }),
+    ]);
 
     const partnerJustActivated = !currentVendor.isPartnered && vendor.isPartnered;
     const partnerRenewed =
@@ -208,5 +228,74 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   } catch (error) {
     console.error("Error updating vendor:", error);
     return NextResponse.json({ error: "Failed to update vendor" }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const auth = await requireAdminSession();
+    if ("error" in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
+    }
+
+    const { id } = await params;
+    const body = (await request.json().catch(() => ({}))) as { confirmShopName?: unknown };
+    if (typeof body.confirmShopName !== "string" || !body.confirmShopName.trim()) {
+      return NextResponse.json({ error: "Type the exact shop name to confirm removal." }, { status: 400 });
+    }
+    const confirmedShopName = body.confirmShopName.trim();
+
+    const outcome = await prisma.$transaction(async (tx) => {
+      const current = await tx.vendor.findUnique({
+        where: { id },
+        select: { id: true, shopName: true, deletedAt: true },
+      });
+      if (!current) return { error: "Vendor not found", status: 404 as const };
+      if (current.deletedAt) return { error: "This vendor has already been removed.", status: 410 as const };
+      if (confirmedShopName !== current.shopName) {
+        return { error: "The shop name did not match. Nothing was changed.", status: 400 as const };
+      }
+
+      const products = await tx.product.updateMany({
+        where: { vendorId: id },
+        data: { status: "HIDDEN", isActive: false },
+      });
+      const ordersRetained = await tx.order.count({ where: { vendorId: id } });
+      await tx.vendor.update({
+        where: { id },
+        data: {
+          deletedAt: new Date(),
+          isSuspended: true,
+          isApproved: false,
+          isPartnered: false,
+          isTopShop: false,
+          partnerStatus: "NONE",
+          partnerExpiresAt: null,
+          partnerPaymentDue: null,
+        },
+      });
+      await tx.adminActionLog.create({
+        data: {
+          actorUserId: auth.session.user.id,
+          action: "VENDOR_REMOVED",
+          entityType: "VENDOR",
+          entityId: id,
+          details: {
+            shopName: current.shopName,
+            productsHidden: products.count,
+            historicalOrdersRetained: ordersRetained,
+            mode: "ARCHIVED_TO_PRESERVE_ORDER_AND_AUDIT_HISTORY",
+          },
+        },
+      });
+      return { productsHidden: products.count, historicalOrdersRetained: ordersRetained };
+    });
+
+    if ("error" in outcome) return NextResponse.json({ error: outcome.error }, { status: outcome.status });
+    revalidateStorefrontCache();
+    return NextResponse.json({ success: true, ...outcome });
+  } catch (error) {
+    console.error("Error removing vendor:", error);
+    return NextResponse.json({ error: "Failed to remove vendor." }, { status: 500 });
   }
 }

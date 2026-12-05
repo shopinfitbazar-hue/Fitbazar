@@ -57,6 +57,7 @@ async function fetchProductsForCart(productIds: string[]) {
           isPartnered: true,
           isApproved: true,
           isSuspended: true,
+          deletedAt: true,
           paymentQr: true,
         },
       },
@@ -77,7 +78,7 @@ export async function getCustomerCartItems(userId: string) {
   const validItems = items
     .map((item) => {
       const product = productsById.get(item.productId);
-      if (!product || !isPublicProductStatus(product.status) || !product.vendor.isApproved || product.vendor.isSuspended) {
+      if (!product || !isPublicProductStatus(product.status) || !product.vendor.isApproved || product.vendor.isSuspended || product.vendor.deletedAt) {
         return null;
       }
 
@@ -124,6 +125,7 @@ export async function addCustomerCartItem(
       vendor: {
         isApproved: true,
         isSuspended: false,
+        deletedAt: null,
       },
     },
     select: {
@@ -225,7 +227,7 @@ export async function updateCustomerCartItem(userId: string, itemId: string, qua
       product: {
         include: {
           vendor: {
-            select: { shopName: true, slug: true, isPartnered: true, isApproved: true, isSuspended: true, paymentQr: true },
+            select: { shopName: true, slug: true, isPartnered: true, isApproved: true, isSuspended: true, deletedAt: true, paymentQr: true },
           },
         },
       },
@@ -233,7 +235,7 @@ export async function updateCustomerCartItem(userId: string, itemId: string, qua
   });
 
   if (!existing) return { error: "Cart item not found", status: 404 as const };
-  if (!isPublicProductStatus(existing.product.status) || !existing.product.vendor.isApproved || existing.product.vendor.isSuspended) {
+  if (!isPublicProductStatus(existing.product.status) || !existing.product.vendor.isApproved || existing.product.vendor.isSuspended || existing.product.vendor.deletedAt) {
     return { error: "Product is not available", status: 400 as const };
   }
   if (existing.product.stock < 1) {

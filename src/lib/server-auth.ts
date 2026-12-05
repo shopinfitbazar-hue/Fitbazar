@@ -7,7 +7,7 @@ import { getBearerToken, loadMobileSession, MobileAuthError } from "@/lib/mobile
 
 type AuthError =
   | { error: "Unauthorized" | "Forbidden" | "Account suspended" | "Customer account required" | "Vendor account not linked" | "Vendor not found" | "Delivery account not linked" }
-  | { error: "Vendor suspended" }
+  | { error: "Vendor suspended" | "Vendor deleted" }
   | { error: "Vendor pending approval" }
   | { error: "Delivery partner suspended" };
 type UserSessionResult = { session: Session };
@@ -19,6 +19,7 @@ type VendorSessionResult = {
     slug: string;
     isApproved: boolean;
     isSuspended: boolean;
+    deletedAt: Date | null;
     commissionPct: number;
   };
 };
@@ -43,6 +44,7 @@ const vendorSessionSelect = {
   slug: true,
   isApproved: true,
   isSuspended: true,
+  deletedAt: true,
   commissionPct: true,
 } as const;
 
@@ -124,6 +126,7 @@ export async function requireVendorSession(
 
   const accessState = getVendorAccessState(vendor);
   if (!accessState.canOperate) {
+    if (accessState.reason === "Vendor deleted") return { error: "Vendor deleted" };
     if (accessState.reason === "Vendor suspended" && !options.allowSuspended) {
       return { error: "Vendor suspended" };
     }
@@ -156,6 +159,7 @@ export async function requireVendorRequest(
 
     const accessState = getVendorAccessState(vendor);
     if (!accessState.canOperate) {
+      if (accessState.reason === "Vendor deleted") return { error: "Vendor deleted" };
       if (accessState.reason === "Vendor suspended" && !options.allowSuspended) return { error: "Vendor suspended" };
       if (accessState.reason === "Vendor pending approval" && !options.allowPending) return { error: "Vendor pending approval" };
     }

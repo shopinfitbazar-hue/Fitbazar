@@ -144,6 +144,7 @@ export async function POST(request: Request) {
         vendor: {
           isApproved: true,
           isSuspended: false,
+          deletedAt: null,
         },
       },
       select: {

@@ -75,28 +75,44 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           })
         : undefined;
 
-    const product = await prisma.product.update({
-      where: { id },
-      data: {
+    const [product] = await prisma.$transaction([
+      prisma.product.update({
+        where: { id },
+        data: {
         ...(body.isFeatured !== undefined ? { isFeatured: body.isFeatured } : {}),
         ...(body.homepageSlot !== undefined ? { homepageSlot: body.homepageSlot.trim().toUpperCase() || "AUTO" } : {}),
         ...(body.homepagePriority !== undefined ? { homepagePriority: Number(body.homepagePriority || 0) } : {}),
         ...(derivedStatus !== undefined ? { status: derivedStatus, isActive: derivedStatus === "ACTIVE" } : {}),
         ...(derivedStatus === undefined && body.isActive !== undefined ? { isActive: body.isActive } : {}),
-      },
-      include: {
-        vendor: {
-          include: {
-            user: {
-              select: {
-                id: true,
-                email: true,
+        },
+        include: {
+          vendor: {
+            include: {
+              user: {
+                select: {
+                  id: true,
+                  email: true,
+                },
               },
             },
           },
         },
-      },
-    });
+      }),
+      prisma.adminActionLog.create({
+        data: {
+          actorUserId: auth.session.user.id,
+          action: "PRODUCT_MODERATED",
+          entityType: "PRODUCT",
+          entityId: id,
+          details: {
+            ...(body.isFeatured !== undefined ? { isFeatured: body.isFeatured } : {}),
+            ...(body.isActive !== undefined ? { isActive: body.isActive } : {}),
+            ...(derivedStatus !== undefined ? { status: derivedStatus } : {}),
+            ...(body.homepageSlot !== undefined ? { homepageSlot: body.homepageSlot } : {}),
+          },
+        },
+      }),
+    ]);
 
     if (
       (currentProduct.stock <= 0 || currentProduct.status === "OUT_OF_STOCK" || !currentProduct.isActive) &&
@@ -258,7 +274,7 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
     }
 
     const { id } = await params;
-    const result = await removeOrDiscontinueProduct(id);
+    const result = await removeOrDiscontinueProduct(id, auth.session.user.id);
 
     if (!result) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });

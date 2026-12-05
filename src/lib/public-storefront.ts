@@ -4,12 +4,13 @@ import { ProductStatus } from "@prisma/client";
 export const publicVendorVisibilityFilter: Prisma.VendorWhereInput = {
   isApproved: true,
   isSuspended: false,
-
+  deletedAt: null,
 };
 
 export const publicProductVendorFilter: Prisma.VendorWhereInput = {
   isApproved: true,
   isSuspended: false,
+  deletedAt: null,
 };
 
 export const publicProductVisibilityFilter: Prisma.ProductWhereInput = {

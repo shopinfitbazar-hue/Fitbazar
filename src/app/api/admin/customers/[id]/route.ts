@@ -32,10 +32,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       return NextResponse.json({ error: "Customer not found" }, { status: 404 });
     }
 
-    const customer = await prisma.user.update({
-      where: { id: existingCustomer.id },
-      data: { isBanned: body.isBanned },
-      select: {
+    const [customer] = await prisma.$transaction([
+      prisma.user.update({
+        where: { id: existingCustomer.id },
+        data: { isBanned: body.isBanned },
+        select: {
         id: true,
         name: true,
         email: true,
@@ -56,8 +57,18 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
             supportTickets: true,
           },
         },
-      },
-    });
+        },
+      }),
+      prisma.adminActionLog.create({
+        data: {
+          actorUserId: auth.session.user.id,
+          action: body.isBanned ? "CUSTOMER_BANNED" : "CUSTOMER_UNBANNED",
+          entityType: "CUSTOMER",
+          entityId: existingCustomer.id,
+          details: { isBanned: body.isBanned },
+        },
+      }),
+    ]);
 
     return NextResponse.json({ customer });
   } catch (error) {

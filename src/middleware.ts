@@ -185,6 +185,15 @@ export async function middleware(req: NextRequest) {
   const path = req.nextUrl.pathname;
   const requestId = getRequestId(req);
 
+  const requestHost = req.nextUrl.hostname.toLowerCase();
+  if (requestHost === "fit-bazar.com" || requestHost === "ww.fit-bazar.com") {
+    const canonicalUrl = req.nextUrl.clone();
+    canonicalUrl.protocol = "https:";
+    canonicalUrl.hostname = "www.fit-bazar.com";
+    canonicalUrl.port = "";
+    return secureResponse(NextResponse.redirect(canonicalUrl, 308), path, requestId);
+  }
+
   if (isSensitivePath(path)) {
     return secureResponse(new NextResponse("Not found", { status: 404 }), path, requestId);
   }

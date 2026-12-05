@@ -27,6 +27,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
         id: true,
         customerId: true,
         orderNumber: true,
+        status: true,
         vendor: {
           select: {
             userId: true,
@@ -40,10 +41,21 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       return NextResponse.json({ error: "Order not found" }, { status: 404 });
     }
 
-    const updatedOrder = await prisma.order.update({
-      where: { id: params.id },
-      data: { status: body.status },
-    });
+    const [updatedOrder] = await prisma.$transaction([
+      prisma.order.update({
+        where: { id: params.id },
+        data: { status: body.status },
+      }),
+      prisma.adminActionLog.create({
+        data: {
+          actorUserId: auth.session.user.id,
+          action: "ORDER_STATUS_UPDATED",
+          entityType: "ORDER",
+          entityId: params.id,
+          details: { orderNumber: order.orderNumber, previousStatus: order.status, status: body.status },
+        },
+      }),
+    ]);
 
     const readableStatus = body.status.replaceAll("_", " ");
     await prisma.notification.createMany({

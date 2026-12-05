@@ -21,6 +21,7 @@ type MobileUserRecord = {
   vendorProfile: {
     id: string;
     isSuspended: boolean;
+    deletedAt: Date | null;
   } | null;
   deliveryProfile: {
     id: string;
@@ -75,6 +76,10 @@ function toMobileSessionUser(user: MobileUserRecord) {
 function assertUserCanUseMobileApp(app: MobileApp, user: MobileUserRecord) {
   if (user.isBanned) {
     throw new MobileAuthError("Your account has been suspended.", 403);
+  }
+
+  if (app === "VENDOR_APP" && user.vendorProfile?.deletedAt) {
+    throw new MobileAuthError("This vendor account has been removed from Fit Bazar.", 403);
   }
 
   if (!isMobileAppRoleAllowed(app, user)) {
@@ -140,7 +145,7 @@ async function loadMobileUserRecord(userId: string) {
       image: true,
       role: true,
       isBanned: true,
-      vendorProfile: { select: { id: true, isSuspended: true } },
+      vendorProfile: { select: { id: true, isSuspended: true, deletedAt: true } },
       deliveryProfile: { select: { id: true, isActive: true, isSuspended: true } },
     },
   });
@@ -187,6 +192,7 @@ export async function authenticateMobileCredentials(input: {
         select: {
           id: true,
           isSuspended: true,
+          deletedAt: true,
         },
       },
       deliveryProfile: {
@@ -247,6 +253,7 @@ export async function refreshMobileSession(input: {
             select: {
               id: true,
               isSuspended: true,
+              deletedAt: true,
             },
           },
           deliveryProfile: {
@@ -324,6 +331,7 @@ export async function loadMobileSession(accessToken: string | null) {
             select: {
               id: true,
               isSuspended: true,
+              deletedAt: true,
             },
           },
           deliveryProfile: {

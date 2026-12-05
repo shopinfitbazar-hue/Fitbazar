@@ -7,6 +7,7 @@ import { useLanguage } from "@/lib/LanguageContext";
 const navItems = [
   { id: "dashboard", labelKey: "dashboard" },
   { id: "analytics", labelKey: "analytics" },
+  { id: "reports", labelKey: "reports_archives", href: "/admin/reports" },
   { id: "vendors", labelKey: "vendors" },
   { id: "products", labelKey: "products" },
   { id: "orders", labelKey: "orders" },
@@ -39,7 +40,7 @@ export default function AdminSidebar({ activeSection = "dashboard" }: AdminSideb
   return (
     <>
     <label className="lg:hidden block mb-2">{t("admin_panel")}
-      <select aria-label={t("admin_panel")} value={activeSection} onChange={event => { window.location.hash = event.target.value; }}>
+      <select aria-label={t("admin_panel")} value={activeSection} onChange={event => { const item = items.find(option => option.id === event.target.value); if (item?.href) window.location.href = item.href; else window.location.hash = event.target.value; }}>
         {items.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
       </select>
     </label>
@@ -55,7 +56,7 @@ export default function AdminSidebar({ activeSection = "dashboard" }: AdminSideb
           return (
             <Link
               key={item.id}
-              href={`/admin#${item.id}`}
+              href={item.href || `/admin#${item.id}`}
               className={`flex h-11 items-center px-4 text-[14px] ${
                 active
                   ? "border-l-[3px] border-fb-pink bg-fb-pink-bg font-semibold text-fb-pink"

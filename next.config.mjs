@@ -44,6 +44,7 @@ const nextConfig = {
   reactStrictMode: true,
   experimental: {
     optimizePackageImports: ["lucide-react"],
+    serverComponentsExternalPackages: ["pdfkit"],
   },
   images: {
     formats: ["image/avif", "image/webp"],

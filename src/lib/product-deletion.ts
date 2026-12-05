@@ -1,11 +1,12 @@
 import { ProductStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
-export async function removeOrDiscontinueProduct(id: string) {
+export async function removeOrDiscontinueProduct(id: string, actorUserId?: string) {
   const product = await prisma.product.findUnique({
     where: { id },
     select: {
       id: true,
+      name: true,
       _count: {
         select: {
           orderItems: true,
@@ -28,17 +29,28 @@ export async function removeOrDiscontinueProduct(id: string) {
     product._count.cartItems > 0;
 
   if (hasAttachedRecords) {
-    await prisma.product.update({
-      where: { id },
-      data: {
-        status: ProductStatus.HIDDEN,
-        isActive: false,
-        isFeatured: false,
-        isFestivalSale: false,
-        isYearRoundSale: false,
-        stock: 0,
-      },
-    });
+    await prisma.$transaction([
+      prisma.product.update({
+        where: { id },
+        data: {
+          status: ProductStatus.HIDDEN,
+          isActive: false,
+          isFeatured: false,
+          isFestivalSale: false,
+          isYearRoundSale: false,
+          stock: 0,
+        },
+      }),
+      ...(actorUserId ? [prisma.adminActionLog.create({
+        data: {
+          actorUserId,
+          action: "PRODUCT_DISCONTINUED",
+          entityType: "PRODUCT",
+          entityId: id,
+          details: { productName: product.name, reason: "Customer or order history retained" },
+        },
+      })] : []),
+    ]);
 
     return {
       deleted: false,
@@ -47,7 +59,18 @@ export async function removeOrDiscontinueProduct(id: string) {
     };
   }
 
-  await prisma.product.delete({ where: { id } });
+  await prisma.$transaction([
+    prisma.product.delete({ where: { id } }),
+    ...(actorUserId ? [prisma.adminActionLog.create({
+      data: {
+        actorUserId,
+        action: "PRODUCT_DELETED",
+        entityType: "PRODUCT",
+        entityId: id,
+        details: { productName: product.name, removed: true },
+      },
+    })] : []),
+  ]);
 
   return {
     deleted: true,

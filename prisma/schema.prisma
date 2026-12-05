@@ -178,6 +178,8 @@ model User {
   deviceTokens       DeviceToken[]
   idempotencyKeys    IdempotencyKey[]
   deliveryEvents     DeliveryStatusEvent[]
+  adminActions       AdminActionLog[]
+  adminReports       AdminReport[]
 
   @@index([role, createdAt])
   @@index([role, isBanned])
@@ -240,6 +242,7 @@ model Vendor {
   accountNumber      String?
   accountHolder      String?
   verificationStatus String         @default("PENDING")
+  deletedAt          DateTime?
   adminNotes         String?
   isApproved         Boolean        @default(false)
   isSuspended        Boolean        @default(false)
@@ -265,6 +268,41 @@ model Vendor {
   @@index([isTopShop, createdAt])
   @@index([createdAt])
   @@index([shopName])
+  @@index([isApproved, isSuspended, deletedAt])
+}
+
+model AdminActionLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  actor       User?    @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+  action      String
+  entityType  String
+  entityId    String?
+  details     Json?
+  createdAt   DateTime @default(now())
+
+  @@index([entityType, entityId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+}
+
+model AdminReport {
+  id                String   @id @default(cuid())
+  reportType        String
+  periodStart       DateTime
+  periodEnd         DateTime
+  status            String   @default("READY")
+  metrics           Json
+  pdf               Bytes?
+  generationError   String?  @db.Text
+  generatedByUserId String?
+  generatedBy       User?    @relation(fields: [generatedByUserId], references: [id], onDelete: SetNull)
+  generatedAt       DateTime @default(now())
+
+  @@unique([reportType, periodStart, periodEnd])
+  @@index([periodStart, periodEnd])
+  @@index([reportType, generatedAt])
+  @@index([status, generatedAt])
 }
 
 model VerificationToken {

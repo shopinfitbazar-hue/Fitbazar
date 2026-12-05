@@ -60,6 +60,7 @@ export async function GET(request: Request) {
         where: {
           isPartnered: true,
           isTopShop: true,
+          deletedAt: null,
         },
         include: {
           user: {
