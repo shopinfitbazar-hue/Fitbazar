@@ -6,6 +6,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { CartItemDto, PublicProductSummary } from "@fitbazar/shared-types";
 import { api } from "@/api/client";
+import { ProductSocialLinks } from "@/components/ProductSocialLinks";
 import { useAuthStore } from "@/state/auth";
 import { useFeedback } from "@/components/FeedbackToast";
 import { addOptimisticCartItem, upsertCartItem, type MobileCartData } from "@/utils/cart";
@@ -95,6 +96,7 @@ export function ProductCard({ product, compact = false, fill = false }: { produc
           <Text style={styles.price}>{money(product.price)}</Text>
           {product.compareAtPrice && product.compareAtPrice > product.price ? <Text style={styles.compare}>{money(product.compareAtPrice)}</Text> : null}
         </View>
+        <ProductSocialLinks name={product.name} whatsapp={product.vendor?.whatsapp} tiktok={product.vendor?.tiktok} productTikTok={product.tiktokUrl} compact />
         <Pressable accessibilityRole="button" disabled={isOutOfStock || addToBag.isPending} onPress={openBag} style={[styles.bagButton, isOutOfStock && styles.bagDisabled]}>
           <Ionicons name={needsOptions ? "options-outline" : "bag-add-outline"} size={16} color={colors.surface}/>
           <Text numberOfLines={1} style={styles.bagText}>{isOutOfStock ? "Unavailable" : addToBag.isPending ? "Adding…" : needsOptions ? "Choose options" : "Add to bag"}</Text>

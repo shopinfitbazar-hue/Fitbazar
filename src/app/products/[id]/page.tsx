@@ -25,6 +25,8 @@ const productDetailInclude = {
       slug: true,
       logo: true,
       category: true,
+      whatsapp: true,
+      tiktok: true,
       isPartnered: true,
     },
   },
@@ -264,6 +266,7 @@ export default async function ProductDetailPage({ params }: { params: Promise<{ 
           colors: product.colors,
           stock: product.stock,
           totalSold: product.totalSold,
+          tiktokUrl: product.tiktokUrl,
           vendor: publicVendor,
           reviews: product.reviews.map((review) => ({
             ...review,

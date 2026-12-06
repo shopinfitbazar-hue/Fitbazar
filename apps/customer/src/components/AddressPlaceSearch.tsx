@@ -4,18 +4,19 @@ import * as Crypto from "expo-crypto";
 import { api } from "@/api/client";
 import { colors, radius, spacing } from "@/styles/theme";
 
-type SelectedPlace = { line1: string; district: string; zone: string; pincode: string; latitude: number; longitude: number };
+type SelectedPlace = { line1: string; district: string; zone: string; pincode: string; latitude: number | null; longitude: number | null };
 
 export function AddressPlaceSearch({ value, onSelect }: { value: string; onSelect: (place: SelectedPlace) => void }) {
   const [query, setQuery] = useState(value);
   const [suggestions, setSuggestions] = useState<Array<{ placeId: string; description: string; mainText: string; secondaryText: string }>>([]);
   const [busy, setBusy] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [error, setError] = useState("");
   const sessionToken = useRef(Crypto.randomUUID());
 
   useEffect(() => { setQuery(value); }, [value]);
   useEffect(() => {
-    if (query.trim().length < 3) { setSuggestions([]); setError(""); return; }
+    if (!searchOpen) { setSuggestions([]); return; }
     let active = true;
     const timer = setTimeout(async () => {
       setBusy(true);
@@ -25,26 +26,25 @@ export function AddressPlaceSearch({ value, onSelect }: { value: string; onSelec
       } catch (caught) {
         if (active) { setSuggestions([]); setError(caught instanceof Error ? caught.message : "Mapped search is unavailable. Enter your address manually."); }
       } finally { if (active) setBusy(false); }
-    }, 350);
+    }, query.trim().length < 3 ? 0 : 300);
     return () => { active = false; clearTimeout(timer); };
-  }, [query]);
+  }, [query, searchOpen]);
 
   async function choose(placeId: string) {
+    if (!searchOpen) return;
+    setSearchOpen(false);
     setSuggestions([]);
     setBusy(true);
     try {
-      const { place } = await api.getAddressPlace(placeId);
-      const latitude = place.location?.latitude;
-      const longitude = place.location?.longitude;
-      if (typeof latitude !== "number" || typeof longitude !== "number") throw new Error("This place did not return a map pin. Enter the address manually.");
-      const resolved = await api.reverseGeocodeAddress(latitude, longitude).catch(() => null);
+      const { place } = await api.getAddressPlace(placeId, sessionToken.current);
+      if (!place.formattedAddress) throw new Error("Could not select this place.");
       const selected = {
-        line1: place.formattedAddress || resolved?.formattedAddress || "",
-        district: resolved?.district || "",
-        zone: resolved?.zone || "",
-        pincode: resolved?.pincode || "",
-        latitude,
-        longitude,
+        line1: place.formattedAddress,
+        district: place.district || "",
+        zone: place.zone || "",
+        pincode: place.pincode || "",
+        latitude: place.location?.latitude ?? null,
+        longitude: place.location?.longitude ?? null,
       };
       setQuery(selected.line1);
       onSelect(selected);
@@ -57,15 +57,15 @@ export function AddressPlaceSearch({ value, onSelect }: { value: string; onSelec
 
   return <View style={styles.wrap}>
     <Text style={styles.label}>Search a mapped place</Text>
-    <TextInput accessibilityLabel="Search address on Google Maps" autoComplete="street-address" onChangeText={setQuery} placeholder="Street, area, building or landmark" placeholderTextColor={colors.inkMuted} style={styles.input} value={query}/>
-    {busy ? <Text style={styles.hint}>Searching Google Maps…</Text> : null}
+    <TextInput accessibilityLabel="Search delivery locations" autoComplete="street-address" onFocus={() => setSearchOpen(true)} onChangeText={(text) => { setQuery(text); setSearchOpen(true); }} placeholder="Street, area, building or landmark" placeholderTextColor={colors.inkMuted} style={styles.input} value={query}/>
+    {busy ? <Text style={styles.hint}>Finding locations...</Text> : null}
     {error ? <Text accessibilityRole="alert" style={styles.hint}>{error}</Text> : null}
     {suggestions.length ? <View style={styles.list}>
       {suggestions.map((item) => <Pressable accessibilityRole="button" key={item.placeId} onPress={() => void choose(item.placeId)} style={styles.suggestion}>
         <Text numberOfLines={1} style={styles.main}>{item.mainText}</Text>
         <Text numberOfLines={1} style={styles.secondary}>{item.secondaryText}</Text>
       </Pressable>)}
-      <Text style={styles.attribution}>Google Maps</Text>
+      {suggestions.some((item) => !item.placeId.startsWith("area:")) && <Text style={styles.attribution}>Google Maps</Text>}
     </View> : null}
   </View>;
 }

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import * as Location from "expo-location";
+import { getDeliveryPosition } from "@/services/current-location";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -119,14 +119,11 @@ export default function CheckoutScreen() {
     setAddressSelection("");
     setLocating(true);
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== "granted") throw new Error("Location permission was not granted. You can search or enter the address manually.");
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const latitude = position.coords.latitude;
-      const longitude = position.coords.longitude;
+      const { latitude, longitude } = await getDeliveryPosition();
       setAddress((current) => ({ ...current, latitude, longitude }));
       const result = await api.reverseGeocodeAddress(latitude, longitude);
       setAddress((current) => ({ ...current, line1: result.formattedAddress || current.line1, district: result.district || current.district, zone: result.zone || current.zone, pincode: result.pincode || current.pincode, latitude, longitude }));
+      if (result.approximate) showFeedback("GPS saved. The suggested area is approximate.", "info");
     } catch (error) {
       showFeedback(error instanceof Error ? error.message : "Could not read your location. Enter the address manually.", "info");
     } finally { setLocating(false); }

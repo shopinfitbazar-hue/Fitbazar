@@ -82,7 +82,7 @@ function RoleRouteGuard() {
   const role = useAuthStore((state) => state.user?.role);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const customerOnlyRoutes = new Set(["cart", "checkout", "wishlist", "orders", "order-success", "account", "addresses", "coupons", "referrals", "support", "recently-viewed", "style-reel", "notifications", "search", "product"]);
-  const isVendorRoute = segments.some((segment) => segment.startsWith("vendor") && segment !== "vendor-access");
+  const isVendorRoute = segments.includes("(tabs)") && segments.some((segment) => ["vendor", "vendor-orders", "vendor-products", "vendor-settings"].includes(segment));
   const isCustomerRoute = segments.some((segment) => customerOnlyRoutes.has(segment));
 
   useEffect(() => {

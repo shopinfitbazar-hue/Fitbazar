@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, FlatList, InteractionManager, Linking, Modal, Pressable, Share, StyleSheet, Text, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ActivityIndicator, FlatList, InteractionManager, Modal, Pressable, Share, StyleSheet, Text, TextInput, useWindowDimensions, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { ProductSocialLinks } from "@/components/ProductSocialLinks";
 import { useLocalSearchParams, router } from "expo-router";
 import { Image } from "expo-image";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -51,8 +52,6 @@ export default function ProductDetailsScreen() {
   });
 
   const product = detail.data?.product;
-  const tiktokHandle = product?.vendor?.tiktok?.trim().replace(/^@/, "") || "";
-  const tiktokUrl = product?.tiktokUrl || (/^[a-zA-Z0-9._]{2,24}$/.test(tiktokHandle) ? `https://www.tiktok.com/@${tiktokHandle}` : null);
   const galleryImages = product?.images?.filter(Boolean) ?? [];
   const image = galleryImages[activeImageIndex] || galleryImages[0];
   const isOutOfStock = product?.stock !== undefined && product.stock <= 0;
@@ -264,10 +263,7 @@ export default function ProductDetailsScreen() {
 
       <View style={styles.content}>
         <Text style={styles.vendor}>{product.vendor?.shopName || "FitBazar"}</Text>
-        {product.vendor?.whatsapp || tiktokUrl ? <View style={styles.vendorLinks}>
-          {product.vendor?.whatsapp ? <Pressable accessibilityRole="link" accessibilityLabel={`Ask the shop about ${product.name} on WhatsApp`} onPress={() => void Linking.openURL(`https://wa.me/${product.vendor?.whatsapp?.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(`Hello, is ${product.name} available? ${API_PRODUCT_URL(product.slug)}`)}`).catch(() => showFeedback("Could not open WhatsApp.", "error"))} style={styles.vendorLink}><Ionicons name="logo-whatsapp" size={16} color={colors.success}/><Text style={styles.vendorLinkText}>WhatsApp shop</Text></Pressable> : null}
-          {tiktokUrl ? <Pressable accessibilityRole="link" accessibilityLabel="Open TikTok" onPress={() => void Linking.openURL(tiktokUrl).catch(() => showFeedback("Could not open TikTok.", "error"))} style={styles.vendorLink}><Ionicons name="logo-tiktok" size={16} color={colors.ink}/><Text style={styles.vendorLinkText}>TikTok</Text></Pressable> : null}
-        </View> : null}
+        <ProductSocialLinks name={product.name} whatsapp={product.vendor?.whatsapp} tiktok={product.vendor?.tiktok} productTikTok={product.tiktokUrl} />
         <Text style={styles.title}>{product.name}</Text>
         <View style={styles.metaRow}>
           <Text style={styles.price}>{money(product.price)}</Text>
@@ -419,9 +415,6 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     textTransform: "uppercase",
   },
-  vendorLinks: { flexDirection: "row", flexWrap: "wrap", gap: spacing.sm },
-  vendorLink: { minHeight: 36, flexDirection: "row", alignItems: "center", gap: 6, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 10 },
-  vendorLinkText: { color: colors.ink, fontSize: 11, fontWeight: "800" },
   title: {
     color: colors.ink,
     fontSize: 26,

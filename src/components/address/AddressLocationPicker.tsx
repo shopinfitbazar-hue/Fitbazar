@@ -51,6 +51,7 @@ export function AddressLocationPicker({ value, onChange }: { value: AddressLocat
   const [locationMessage, setLocationMessage] = useState("");
   const [locating, setLocating] = useState(false);
   const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const mapElement = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapInstance | null>(null);
   const markerRef = useRef<MarkerInstance | null>(null);
@@ -63,9 +64,10 @@ export function AddressLocationPicker({ value, onChange }: { value: AddressLocat
   useEffect(() => { setQuery(value.line1); }, [value.line1]);
 
   useEffect(() => {
-    if (query.trim().length < 3) {
+    if (!searchOpen) {
       setSuggestions([]);
       setSearchError("");
+      setSearching(false);
       return;
     }
     const controller = new AbortController();
@@ -86,9 +88,9 @@ export function AddressLocationPicker({ value, onChange }: { value: AddressLocat
       } finally {
         if (!controller.signal.aborted) setSearching(false);
       }
-    }, 300);
+    }, query.trim().length < 3 ? 0 : 300);
     return () => { window.clearTimeout(timer); controller.abort(); };
-  }, [query]);
+  }, [query, searchOpen]);
 
   const reverseGeocode = useCallback(async (latitude: number, longitude: number) => {
     onChangeRef.current({ latitude, longitude });
@@ -104,40 +106,39 @@ export function AddressLocationPicker({ value, onChange }: { value: AddressLocat
         latitude,
         longitude,
       });
-      setLocationMessage("Location pinned. Review the address before saving.");
+      setLocationMessage(data.approximate ? "GPS saved. The suggested area is approximate." : "Current location selected.");
     } catch (error) {
       setLocationMessage(error instanceof Error ? error.message : "Location pinned; enter the readable address manually.");
     }
   }, [value.district, value.pincode, value.zone]);
 
   const selectSuggestion = async (suggestion: Suggestion) => {
+    setSearchOpen(false);
     setSuggestions([]);
     setQuery(suggestion.description);
     setSearchError("");
     try {
-      const response = await fetch(`/api/maps/places?placeId=${encodeURIComponent(suggestion.placeId)}`, { cache: "no-store" });
+      const params = new URLSearchParams({ placeId: suggestion.placeId, sessionToken: sessionToken.current });
+      const response = await fetch(`/api/maps/places?${params}`, { cache: "no-store" });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Could not load that location.");
-      const place = data.place as { formattedAddress?: string; location?: { latitude?: number; longitude?: number } };
-      const latitude = place.location?.latitude;
-      const longitude = place.location?.longitude;
+      const place = data.place as { formattedAddress?: string; district?: string; zone?: string; pincode?: string; location?: { latitude?: number; longitude?: number } };
       const line1 = place.formattedAddress || suggestion.description;
-      onChange({ line1, ...(typeof latitude === "number" && typeof longitude === "number" ? { latitude, longitude } : {}) });
-      if (typeof latitude === "number" && typeof longitude === "number") {
-        await reverseGeocode(latitude, longitude);
-        setQuery(line1);
-      }
+      onChange({ line1, district: place.district || "", zone: place.zone || "", pincode: place.pincode || "", latitude: place.location?.latitude ?? null, longitude: place.location?.longitude ?? null });
+      sessionToken.current = crypto.randomUUID();
+      setLocationMessage("");
     } catch (error) {
       setSearchError(error instanceof Error ? error.message : "Could not load that location.");
     }
   };
 
   const useCurrentLocation = () => {
-    if (!navigator.geolocation) {
+    if (!window.isSecureContext || !navigator.geolocation) {
       setLocationMessage("This browser does not provide location access. Search for a place or enter the address manually.");
       return;
     }
     setLocating(true);
+    setSearchOpen(false);
     setLocationMessage("");
     navigator.geolocation.getCurrentPosition(
       (position) => {
@@ -147,7 +148,7 @@ export function AddressLocationPicker({ value, onChange }: { value: AddressLocat
         setLocating(false);
         setLocationMessage(error.code === error.PERMISSION_DENIED ? "Location permission was denied. Search or enter the address manually." : "Could not get your location. Search or enter the address manually.");
       },
-      { enableHighAccuracy: true, timeout: 12_000, maximumAge: 30_000 },
+      { enableHighAccuracy: false, timeout: 12_000, maximumAge: 30_000 },
     );
   };
 
@@ -193,10 +194,10 @@ export function AddressLocationPicker({ value, onChange }: { value: AddressLocat
     <div className="flex flex-col gap-2 sm:flex-row">
       <div className="relative min-w-0 flex-1">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-text-muted" />
-        <input id="address-search" value={query} onChange={(event) => setQuery(event.target.value)} autoComplete="off" className="w-full pl-10" placeholder="Search street, neighbourhood or landmark" aria-controls={suggestions.length ? "address-suggestions" : undefined} />
+        <input id="address-search" value={query} onFocus={() => setSearchOpen(true)} onChange={(event) => { setQuery(event.target.value); setSearchOpen(true); }} autoComplete="off" className="w-full pl-10" placeholder="Search street, neighbourhood or landmark" aria-controls={suggestions.length ? "address-suggestions" : undefined} />
         {suggestions.length ? <ul id="address-suggestions" aria-label="Location suggestions" className="absolute z-30 mt-1 max-h-64 w-full overflow-auto rounded-[6px] border border-border-light bg-card shadow-lg">
           {suggestions.map((suggestion) => <li key={suggestion.placeId}><button type="button" onClick={() => void selectSuggestion(suggestion)} className="block w-full border-b border-border-light px-3 py-2 text-left last:border-0 hover:bg-[var(--bg-surface)]"><span className="block truncate text-[13px] font-semibold text-text-primary">{suggestion.mainText}</span><span className="block truncate text-[11px] text-text-muted">{suggestion.secondaryText}</span></button></li>)}
-          <li className="flex justify-end p-2"><img src="https://maps.gstatic.com/mapfiles/api-3/images/google4.png" alt="Google" width="51" height="17" /></li>
+          {suggestions.some((item) => !item.placeId.startsWith("area:")) && <li className="flex justify-end p-2"><img src="https://maps.gstatic.com/mapfiles/api-3/images/google4.png" alt="Google" width="51" height="17" /></li>}
         </ul> : null}
       </div>
       <button type="button" onClick={useCurrentLocation} disabled={locating} className="inline-flex h-12 shrink-0 items-center gap-2 rounded-[6px] border border-border-light px-3 text-[12px] font-semibold text-text-primary hover:border-fb-pink disabled:opacity-60"><LocateFixed className="h-4 w-4" />{locating ? "Locating" : "Use current location"}</button>
@@ -205,7 +206,7 @@ export function AddressLocationPicker({ value, onChange }: { value: AddressLocat
     {searchError ? <p className="text-[11px] text-text-muted" role="status">{searchError}</p> : null}
     {locationMessage ? <p className="text-[11px] text-text-muted" role="status">{locationMessage}</p> : null}
     {hasCoordinates ? <>
-      {mapKey ? <div ref={mapElement} className="h-48 overflow-hidden rounded-[6px] border border-border-light" aria-label="Map showing delivery location" /> : <div className="flex items-center justify-between gap-3 rounded-[6px] bg-[var(--bg-surface)] p-3 text-[11px] text-text-muted"><span>Pin saved at {value.latitude?.toFixed(5)}, {value.longitude?.toFixed(5)}. Add the restricted Maps JavaScript key to enable pin adjustment.</span><a className="shrink-0 font-semibold text-fb-pink" href={`https://www.google.com/maps/search/?api=1&query=${value.latitude},${value.longitude}`} target="_blank" rel="noreferrer"><MapPin className="mr-1 inline h-3.5 w-3.5" />Open map</a></div>}
+      {mapKey ? <div ref={mapElement} className="h-48 overflow-hidden rounded-[6px] border border-border-light" aria-label="Map showing delivery location" /> : <div className="flex items-center justify-between gap-3 rounded-[6px] bg-[var(--bg-surface)] p-3 text-[11px] text-text-muted"><span>Delivery location selected</span><a className="shrink-0 font-semibold text-fb-pink" href={`https://www.google.com/maps/search/?api=1&query=${value.latitude},${value.longitude}`} target="_blank" rel="noreferrer"><MapPin className="mr-1 inline h-3.5 w-3.5" />Open map</a></div>}
       <p className="text-[10px] text-text-muted">Google Maps data · Location access is requested only when you choose it.</p>
     </> : null}
   </div>;

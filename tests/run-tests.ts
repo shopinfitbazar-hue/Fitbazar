@@ -1,6 +1,8 @@
 import { allowsShopQr, bankReference, detectShopQrMime, isVendorPaymentQrUrl, normalizeShopQrPaymentReferences } from "../src/lib/shop-payment";
 import { buildSignedUploadParams, parseUploadPurpose } from "../src/lib/upload-policy";
 import assert from "node:assert/strict";
+import { approximateDeliveryArea, deliveryAreaDetails, deliveryAreaSuggestions, normalizeDeliveryComponents } from "../src/lib/delivery-places";
+import { productSocialLinks, shopWhatsAppUrl } from "../packages/shared-utils/src";
 import { acceptsMobileSession } from "../src/lib/mobile-route-access";
 import { createFitBazarApiClient } from "../packages/shared-api/src";
 import { normalizeTikTokUrl, vendorTikTokUrl } from "../src/lib/tiktok-url";
@@ -87,6 +89,31 @@ run("mobile token handoff is limited to routes with their own mobile authorizati
   assert.equal(acceptsMobileSession("/api/admin/orders", "GET", "Bearer test"), false);
   assert.equal(acceptsMobileSession("/api/vendor/payouts", "GET", "Bearer test"), false);
   assert.equal(acceptsMobileSession("/api/account/vendor-access-request", "DELETE", "Bearer test"), false);
+});
+
+run("known delivery areas fill checkout fields without requiring a pin", () => {
+  assert.ok(deliveryAreaSuggestions("").length > 0);
+  assert.equal(deliveryAreaSuggestions("New Baneshwor")[0]?.placeId, "area:baneshwor");
+  assert.equal(deliveryAreaSuggestions("बौद्ध")[0]?.placeId, "area:boudha");
+  const boudha = deliveryAreaSuggestions("Boudhanath, Kathmandu")[0];
+  assert.deepEqual(deliveryAreaDetails(boudha.placeId), {
+    formattedAddress: "Boudha / Boudhanath, Kathmandu", district: "Kathmandu", zone: "Kathmandu", pincode: "44600",
+  });
+  assert.deepEqual(normalizeDeliveryComponents("Kathmandu District", "Kathmandu", "Bagmati", ""), {
+    district: "Kathmandu", zone: "Kathmandu", pincode: "44600",
+  });
+  assert.equal(normalizeDeliveryComponents("Lalitpur District", "Kathmandu", "Bagmati", "44700").district, "Lalitpur District");
+  assert.equal(approximateDeliveryArea(27.7225, 85.3608)?.approximate, true);
+  assert.equal(approximateDeliveryArea(28.2, 83.9), null);
+});
+
+run("shop links open an empty WhatsApp chat and prioritize the product TikTok", () => {
+  assert.equal(shopWhatsAppUrl("9841234567"), "https://wa.me/9779841234567");
+  assert.equal(shopWhatsAppUrl("https://example.com/9841234567"), null);
+  assert.deepEqual(productSocialLinks("+977 9841234567", "https://vt.tiktok.com/sample/", "@shop"), {
+    whatsapp: "https://wa.me/9779841234567", tiktok: "https://vt.tiktok.com/sample/",
+  });
+  assert.equal(productSocialLinks(null, "https://tiktok.com.example.com/", "@shop").tiktok, "https://www.tiktok.com/@shop");
 });
 
 run("admin cannot bypass vendor acceptance or cancel after delivery", () => {

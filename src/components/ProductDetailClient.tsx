@@ -1,5 +1,7 @@
 "use client";
 
+import ProductSocialLinks from "@/components/ProductSocialLinks";
+
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -64,12 +66,15 @@ interface ProductDetailClientProps {
     colors: string[];
     stock: number;
     totalSold: number;
+    tiktokUrl?: string | null;
     vendor: {
       id: string;
       shopName: string;
       slug?: string | null;
       logo?: string | null;
       category?: string | null;
+      whatsapp?: string | null;
+      tiktok?: string | null;
     };
     reviews: ProductReview[];
   };
@@ -484,6 +489,7 @@ export default function ProductDetailClient({
             </span>
           )}
           <h1 className="mt-1 text-[1.85rem] font-bold leading-tight tracking-normal text-text-primary">{product.name}</h1>
+          <ProductSocialLinks name={product.name} whatsapp={product.vendor.whatsapp} tiktok={product.vendor.tiktok} productTikTok={product.tiktokUrl} />
 
           <div className="mt-3 flex items-center gap-2">
             <div className="flex items-center gap-0.5 text-[#FFC94A]">
@@ -621,6 +627,7 @@ export default function ProductDetailClient({
             </span>
           )}
           <h1 className="mt-1 text-[1.45rem] font-semibold leading-tight tracking-normal text-text-primary md:mt-2 md:text-[2rem]">{product.name}</h1>
+          <ProductSocialLinks name={product.name} whatsapp={product.vendor.whatsapp} tiktok={product.vendor.tiktok} productTikTok={product.tiktokUrl} />
 
           <div className="mt-2 flex flex-wrap items-center gap-3 text-[13px] text-text-secondary md:mt-3">
             <div className="flex items-center gap-1">

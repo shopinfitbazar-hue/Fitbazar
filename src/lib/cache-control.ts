@@ -12,6 +12,8 @@ const PRIVATE_NO_STORE_PREFIXES = [
   "/api/auth",
   "/api/cart",
   "/api/mobile/v1/auth",
+  "/api/mobile/v1/account",
+  "/api/maps",
   "/api/mobile/v1/customer",
   "/api/mobile/v1/devices",
   "/api/mobile/v1/notifications",

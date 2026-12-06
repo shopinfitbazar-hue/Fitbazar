@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { shopWhatsAppUrl, vendorTikTokUrl } from "@fitbazar/shared-utils";
 import { expireExpiredPartnerships } from "@/lib/partner-program";
 import { prisma } from "@/lib/prisma";
 import { requireVendorRequest } from "@/lib/server-auth";
@@ -97,9 +98,13 @@ export async function PUT(request: Request) {
       const value = body[field];
       if (value === undefined) continue;
       if (typeof value !== "string") return NextResponse.json({ error: "Invalid social contact." }, { status: 400 });
-      const normalized = field === "whatsapp" ? value.replace(/[+ ()-]/g, "") : value.trim().replace(/^@/, "");
+      if (!value.trim()) { social[field] = null; continue; }
+      const tiktokProfile = field === "tiktok" ? vendorTikTokUrl(value) : null;
+      const normalized = field === "whatsapp" ? shopWhatsAppUrl(value)?.split("/").pop()
+        : field === "tiktok" ? tiktokProfile && new URL(tiktokProfile).pathname.match(/^\/@([a-zA-Z0-9._]{1,24})\/?$/)?.[1]
+        : value.trim().replace(/^@/, "");
       const pattern = field === "whatsapp" ? /^[1-9]\d{7,14}$/ : /^[a-zA-Z0-9._]{1,24}$/;
-      if (normalized && !pattern.test(normalized)) return NextResponse.json({ error: "Check your " + field + " contact." }, { status: 400 });
+      if (!normalized || !pattern.test(normalized)) return NextResponse.json({ error: "Check your " + field + " contact." }, { status: 400 });
       social[field] = normalized || null;
     }
     const shopName = body.shopName?.trim();

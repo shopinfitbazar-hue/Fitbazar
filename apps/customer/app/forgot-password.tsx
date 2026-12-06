@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
-import { useMutation } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { ProductSocialLinks } from "@/components/ProductSocialLinks";
 import { Screen } from "@/components/Screen";
 import { colors, radius, spacing } from "@/styles/theme";
 
 export default function ForgotPasswordScreen() {
   const [email, setEmail] = useState("");
   const showFeedback = useFeedback();
+  const support = useQuery({ queryKey: ["support-contacts"], queryFn: () => api.get<{ supportWhatsApp?: string | null; supportTikTok?: string | null }>("/api/site-settings"), staleTime: 300_000 });
   const requestReset = useMutation({
     mutationFn: () => api.post<{ success: true; message: string }>("/api/auth/forgot-password", { email: email.trim() }),
     onSuccess: (response) => {
@@ -42,6 +44,7 @@ export default function ForgotPasswordScreen() {
           Send Reset Link
         </PrimaryButton>
       </View>
+      <ProductSocialLinks name="Fit Bazar support" whatsapp={support.data?.supportWhatsApp} tiktok={support.data?.supportTikTok} />
     </Screen>
   );
 }

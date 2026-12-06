@@ -277,8 +277,8 @@ export class FitBazarApiClient {
     return this.get<{ suggestions: import("@fitbazar/shared-types").AddressPlaceSuggestionDto[] }>(`/api/maps/places${toQueryString({ input, sessionToken })}`);
   }
 
-  getAddressPlace(placeId: string) {
-    return this.get<{ place: { formattedAddress?: string; location?: { latitude?: number; longitude?: number } } }>(`/api/maps/places${toQueryString({ placeId })}`);
+  getAddressPlace(placeId: string, sessionToken?: string) {
+    return this.get<{ place: { formattedAddress?: string; district?: string; zone?: string; pincode?: string; location?: { latitude?: number; longitude?: number } } }>(`/api/maps/places${toQueryString({ placeId, sessionToken })}`);
   }
 
   reverseGeocodeAddress(latitude: number, longitude: number) {

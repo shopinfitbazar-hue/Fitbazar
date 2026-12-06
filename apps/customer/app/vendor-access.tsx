@@ -10,7 +10,7 @@ import { Screen } from "@/components/Screen";
 import { useAuthStore } from "@/state/auth";
 import { colors, radius, spacing } from "@/styles/theme";
 
-const endpoint = "/api/account/vendor-access-request";
+const endpoint = "/api/mobile/v1/account/vendor-access";
 const labels = {
   NOT_REQUESTED: "Not Requested",
   PENDING: "Pending Admin Approval",

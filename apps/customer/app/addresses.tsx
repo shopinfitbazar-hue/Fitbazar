@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import * as Location from "expo-location";
+import { getDeliveryPosition } from "@/services/current-location";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { AddressDto } from "@fitbazar/shared-types";
 import { api } from "@/api/client";
@@ -33,14 +33,11 @@ export default function AddressesScreen() {
   async function useCurrentLocation() {
     setLocating(true);
     try {
-      const permission = await Location.requestForegroundPermissionsAsync();
-      if (permission.status !== "granted") throw new Error("Location permission was not granted. You can search or enter the address manually.");
-      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-      const latitude = position.coords.latitude;
-      const longitude = position.coords.longitude;
+      const { latitude, longitude } = await getDeliveryPosition();
       setForm((current) => ({ ...current, latitude, longitude }));
       const resolved = await api.reverseGeocodeAddress(latitude, longitude);
       setForm((current) => ({ ...current, line1: resolved.formattedAddress || current.line1, district: resolved.district || current.district, zone: resolved.zone || current.zone, pincode: resolved.pincode || current.pincode, latitude, longitude }));
+      if (resolved.approximate) showFeedback("GPS saved. The suggested area is approximate.", "info");
     } catch (error) {
       showFeedback(error instanceof Error ? error.message : "Could not read your location. Enter your address manually.", "info");
     } finally { setLocating(false); }

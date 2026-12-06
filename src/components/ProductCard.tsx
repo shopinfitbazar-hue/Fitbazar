@@ -11,7 +11,7 @@ import { useToast } from "@/lib/ToastContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { getSafeImageUrl, getShowcaseImageUrl, FALLBACK_PRODUCT_IMAGE } from "@/lib/media";
 import SmartImage from "@/components/ui/SmartImage";
-import { normalizeTikTokUrl, vendorTikTokUrl } from "@/lib/tiktok-url";
+import { productSocialLinks } from "@fitbazar/shared-utils";
 
 export interface ProductCardProps {
   id: string;
@@ -83,9 +83,7 @@ function ProductCard({
   const href = `/products/${slug || id}`;
   const image = getShowcaseImageUrl(getSafeImageUrl(images[0], FALLBACK_PRODUCT_IMAGE));
   const vendorPath = vendorSlug ? `/shop/${vendorSlug}` : null;
-  const whatsappDigits = whatsapp?.replace(/[^\d]/g, "") || "";
-  const whatsappNumber = /^[1-9]\d{6,14}$/.test(whatsappDigits) ? whatsappDigits : null;
-  const tiktokUrl = normalizeTikTokUrl(productTikTokUrl) || vendorTikTokUrl(tiktok);
+  const { whatsapp: whatsappUrl, tiktok: tiktokUrl } = productSocialLinks(whatsapp, productTikTokUrl, tiktok);
   const wishlisted = isInWishlist(id);
   const canShop = !session?.user || session.user.role === "CUSTOMER";
 
@@ -231,10 +229,10 @@ function ProductCard({
           {vendorName}
         </button>
 
-        {(whatsappNumber || tiktokUrl || vendorPath) ? <div className="product-card-socials mt-2 flex min-h-8 flex-wrap items-center gap-2">
-          {whatsappNumber ? <a href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello, I found ${name} on Fit Bazar. Is it available? https://www.fit-bazar.com${href}`)}`} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 rounded-[6px] bg-[#167249] px-2 text-[11px] font-semibold text-white" aria-label={`Ask ${vendorName} about ${name} on WhatsApp`}><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a> : null}
+        {(whatsappUrl || tiktokUrl || vendorPath) ? <div className="product-card-socials mt-2 flex min-h-8 flex-wrap items-center gap-2">
+          {whatsappUrl ? <a href={whatsappUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-8 items-center gap-1 rounded-[6px] bg-[#167249] px-2 text-[11px] font-semibold text-white" aria-label={`Ask ${vendorName} about ${name} on WhatsApp`}><MessageCircle className="h-3.5 w-3.5" />WhatsApp</a> : null}
           {tiktokUrl ? <a href={tiktokUrl} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()} className="inline-flex min-h-8 items-center gap-1 rounded-[6px] bg-[#f0f1f4] px-2 text-[11px] font-semibold text-text-primary" aria-label={productTikTokUrl ? `Watch the ${name} product video on TikTok` : `Visit ${vendorName} on TikTok`}><Music2 className="h-3.5 w-3.5" />TikTok</a> : null}
-          {!whatsappNumber && !tiktokUrl && vendorPath ? <Link href={vendorPath} className="text-[11px] font-semibold text-text-secondary hover:text-fb-pink">Visit shop</Link> : null}
+          {!whatsappUrl && !tiktokUrl && vendorPath ? <Link href={vendorPath} className="text-[11px] font-semibold text-text-secondary hover:text-fb-pink">Visit shop</Link> : null}
         </div> : null}
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">

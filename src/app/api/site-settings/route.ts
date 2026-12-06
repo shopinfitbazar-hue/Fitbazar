@@ -5,6 +5,7 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { SITE_SETTINGS_ID, defaultSiteSettings } from "@/lib/site-settings";
 import { PUBLIC_CATALOG_REVALIDATE_SECONDS, publicCatalogCacheHeaders } from "@/lib/public-catalog";
+import { vendorTikTokUrl } from "@fitbazar/shared-utils";
 
 export const dynamic = "force-dynamic";
 export const revalidate = PUBLIC_CATALOG_REVALIDATE_SECONDS;
@@ -48,7 +49,10 @@ export async function GET() {
   try {
     const settings = await getCachedPublicSiteSettings();
 
-    return NextResponse.json(settings, {
+    return NextResponse.json({ ...settings,
+      supportWhatsApp: settings.whatsappNumber !== defaultSiteSettings.whatsappNumber ? settings.whatsappNumber : null,
+      supportTikTok: vendorTikTokUrl(process.env.FITBAZAR_SUPPORT_TIKTOK),
+    }, {
       headers: publicCatalogCacheHeaders(PUBLIC_CATALOG_REVALIDATE_SECONDS),
     });
   } catch (error) {

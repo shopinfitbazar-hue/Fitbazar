@@ -37,7 +37,7 @@ export default function TabsLayout() {
   useEffect(() => {
     if (isVendor && ["index", "search", "wishlist", "cart"].includes(activeTab || "")) {
       router.replace("/(tabs)/vendor");
-    } else if (!isVendor && activeTab?.startsWith("vendor")) {
+    } else if (!isVendor && ["vendor", "vendor-orders", "vendor-products", "vendor-settings"].includes(activeTab || "")) {
       router.replace("/(tabs)");
     }
   }, [activeTab, isVendor]);

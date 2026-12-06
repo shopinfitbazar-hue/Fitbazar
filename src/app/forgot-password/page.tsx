@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
+import ProductSocialLinks from "@/components/ProductSocialLinks";
 import { useLanguage } from "@/lib/LanguageContext";
 
 export default function ForgotPasswordPage() {
@@ -13,6 +14,13 @@ export default function ForgotPasswordPage() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [fallbackResetUrl, setFallbackResetUrl] = useState("");
+  const [support, setSupport] = useState<{ supportWhatsApp?: string | null; supportTikTok?: string | null }>({});
+  useEffect(() => {
+    const controller = new AbortController();
+    void fetch("/api/site-settings", { signal: controller.signal }).then((response) => response.ok ? response.json() : null)
+      .then((settings) => { if (settings && !controller.signal.aborted) setSupport(settings); }).catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -89,6 +97,7 @@ export default function ForgotPasswordPage() {
               {t("back_to_login")}
             </Link>
           </p>
+          <ProductSocialLinks name="Fit Bazar support" whatsapp={support.supportWhatsApp} tiktok={support.supportTikTok} />
         </div>
       </div>
       <Footer />

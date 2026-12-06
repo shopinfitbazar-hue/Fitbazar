@@ -72,6 +72,8 @@ const homepageProductInclude = {
       slug: true,
       logo: true,
       isPartnered: true,
+      whatsapp: true,
+      tiktok: true,
     },
   },
   reviews: {

@@ -176,6 +176,7 @@ export type AddressPlaceSuggestionDto = {
 };
 
 export type ResolvedAddressPlaceDto = {
+  approximate?: boolean;
   formattedAddress: string;
   district: string;
   zone: string;

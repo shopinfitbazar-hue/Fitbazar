@@ -80,6 +80,8 @@ async function queryPublicVendorDetail(slug: string, category: string | null, so
           slug: true,
           logo: true,
           isPartnered: true,
+          whatsapp: true,
+          tiktok: true,
         },
       },
       reviews: {

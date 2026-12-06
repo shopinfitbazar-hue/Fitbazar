@@ -604,7 +604,8 @@ function CheckoutPageInner() {
                     value={{ line1: formData.address, district: formData.district, zone: formData.zone, pincode: formData.pincode, latitude: formData.latitude, longitude: formData.longitude }}
                     onChange={(next) => {
                       setSelectedAddressId(null);
-                      setFormData((current) => ({ ...current, ...next }));
+                      const { line1, ...fields } = next;
+                      setFormData((current) => ({ ...current, ...fields, address: line1 ?? current.address }));
                     }}
                   />
                   <div className="md:col-span-2">
