@@ -9,6 +9,7 @@ const navItems = [
   { id: "analytics", labelKey: "analytics" },
   { id: "reports", labelKey: "reports_archives", href: "/admin/reports" },
   { id: "vendors", labelKey: "vendors" },
+  { id: "vendor-access-requests", labelKey: "vendor_access_requests" },
   { id: "products", labelKey: "products" },
   { id: "orders", labelKey: "orders" },
   { id: "customers", labelKey: "customers" },

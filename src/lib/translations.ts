@@ -11,6 +11,7 @@ export const translations: Record<string, Record<Language, string>> = {
   festival_sale: { en: "Festival Sale", ne: "चाडपर्व सेल" },
   all_year_sale: { en: "All Year Sale", ne: "वर्षभरि सेल" },
   vendors: { en: "Vendors", ne: "विक्रेताहरू" },
+  vendor_access_requests: { en: "Vendor Access Requests", ne: "विक्रेता पहुँच अनुरोधहरू" },
   about: { en: "About", ne: "हाम्रो बारेमा" },
   become_vendor: { en: "Become a Vendor", ne: "विक्रेता बन्नुहोस्" },
   search: { en: "Search products, brands, categories...", ne: "खोज्नुहोस्..." },

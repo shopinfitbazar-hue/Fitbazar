@@ -1,4 +1,4 @@
-import { getSafeHref } from "@/lib/media";
+import { getSafeHref } from "./media";
 
 const AUTH_BLOCKED_PREFIXES = ["/login", "/signup", "/logout", "/api/auth"];
 
@@ -31,8 +31,12 @@ export function getDefaultPostLoginPath(role?: string | null) {
   return "/account/dashboard";
 }
 
-export function resolvePostLoginPath(callbackUrl: string | null | undefined, role?: string | null) {
+export function resolvePostLoginPath(callbackUrl: string | null | undefined, role?: string | null, hasVendorAccess = true) {
   const normalized = normalizeAuthCallbackPath(callbackUrl, "/");
+  if (role === "VENDOR") {
+    if (!hasVendorAccess) return "/account/vendor-access";
+    return normalized.startsWith("/vendor/") ? normalized : "/vendor/dashboard";
+  }
   if (normalized !== "/") {
     return normalized;
   }

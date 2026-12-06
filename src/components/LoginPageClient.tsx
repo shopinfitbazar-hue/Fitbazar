@@ -26,10 +26,24 @@ function LoginPageContent({ googleEnabled }: { googleEnabled: boolean }) {
   });
 
   useEffect(() => {
-    if (session?.user && !mobileGoogle) {
-      const path = resolvePostLoginPath(callbackUrl, session.user.role);
-      router.replace(path);
+    if (!session?.user || mobileGoogle) return;
+    const signedInUser = session.user;
+    let active = true;
+    async function routeSignedInUser() {
+      let hasVendorAccess = true;
+      if (signedInUser.role === "VENDOR") {
+        try {
+          const response = await fetch("/api/account/vendor-access-request", { cache: "no-store" });
+          const data = await response.json();
+          hasVendorAccess = response.ok && Boolean(data.hasVendorAccess);
+        } catch {
+          hasVendorAccess = false;
+        }
+      }
+      if (active) router.replace(resolvePostLoginPath(callbackUrl, signedInUser.role, hasVendorAccess));
     }
+    void routeSignedInUser();
+    return () => { active = false; };
   }, [session, callbackUrl, mobileGoogle, router]);
 
   useEffect(() => {
@@ -193,6 +207,12 @@ function LoginPageContent({ googleEnabled }: { googleEnabled: boolean }) {
             {t("dont_have_account")}{" "}
             <Link href={`/signup${callbackUrl ? `?callbackUrl=${encodeURIComponent(callbackUrl)}` : ""}`} className="font-semibold text-fb-pink">
               {t("signup")}
+            </Link>
+          </div>
+          <div className="mt-4 border-t border-border-light pt-4 text-center text-[13px] text-text-secondary">
+            Already a vendor?{" "}
+            <Link href="/login?callbackUrl=%2Fvendor%2Fdashboard" className="font-semibold text-fb-pink hover:underline">
+              Access your shop dashboard
             </Link>
           </div>
         </div>

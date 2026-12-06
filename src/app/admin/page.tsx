@@ -48,6 +48,40 @@ interface AdminVendor {
   };
 }
 
+interface AdminVendorAccessRequest {
+  id: string;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  shopName: string;
+  description: string | null;
+  category: string | null;
+  phone: string | null;
+  address: string | null;
+  district: string | null;
+  internalNote: string | null;
+  rejectionReason: string | null;
+  createdAt: string;
+  reviewedAt: string | null;
+  reviewedBy: { name: string | null; email: string } | null;
+  vendor: { id: string; shopName: string; slug: string } | null;
+  user: {
+    id: string;
+    name: string | null;
+    email: string;
+    phone: string | null;
+    role: string;
+    createdAt: string;
+    vendorProfile: {
+      id: string;
+      shopName: string;
+      slug: string;
+      isApproved: boolean;
+      isSuspended: boolean;
+      deletedAt: string | null;
+      _count: { products: number; orders: number };
+    } | null;
+  };
+}
+
 interface AdminProduct {
   id: string;
   name: string;
@@ -391,6 +425,10 @@ export default function AdminDashboard() {
   const [adminPages, setAdminPages] = useState<AdminPageState>(initialAdminPages);
   const [adminPagination, setAdminPagination] = useState<AdminPaginationState>(initialAdminPagination);
   const [vendors, setVendors] = useState<AdminVendor[]>([]);
+  const [vendorAccessRequests, setVendorAccessRequests] = useState<AdminVendorAccessRequest[]>([]);
+  const [vendorAccessNotes, setVendorAccessNotes] = useState<Record<string, string>>({});
+  const [vendorAccessReasons, setVendorAccessReasons] = useState<Record<string, string>>({});
+  const [vendorAccessBusy, setVendorAccessBusy] = useState<Record<string, boolean>>({});
   const [showArchivedVendors, setShowArchivedVendors] = useState(false);
   const [topShops, setTopShops] = useState<AdminVendor[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
@@ -512,6 +550,13 @@ export default function AdminDashboard() {
     if (data.pagination) setAdminPagination((current) => ({ ...current, vendors: data.pagination }));
   }
 
+  async function refreshAdminVendorAccessRequests() {
+    const response = await fetch("/api/admin/vendor-access-requests", { cache: "no-store" });
+    if (!response.ok) return;
+    const data = await response.json();
+    setVendorAccessRequests(data.requests || []);
+  }
+
   async function refreshAdminProducts(options?: AdminLoadOptions, archivedView = showArchivedProducts) {
     const { searchState, pageState } = getAdminListState(options);
     const response = await fetch(`${buildAdminListUrl("/api/admin/products", "products", searchState, pageState)}&archived=${archivedView}`, { cache: "no-store" });
@@ -613,6 +658,7 @@ export default function AdminDashboard() {
     await Promise.all([
       refreshAdminStats(),
       refreshAdminVendors(options),
+      refreshAdminVendorAccessRequests(),
       refreshAdminProducts(options),
       refreshAdminOrders(options),
       refreshAdminCustomers(options),
@@ -807,6 +853,37 @@ export default function AdminDashboard() {
       return;
     }
     await Promise.all([refreshAdminVendors(), refreshAdminStats()]);
+  };
+
+  const reviewVendorAccessRequest = async (id: string, decision: "APPROVE" | "REJECT") => {
+    const rejectionReason = vendorAccessReasons[id]?.trim() || "";
+    if (decision === "REJECT" && rejectionReason.length < 3) {
+      setMessage("Enter a rejection reason of at least 3 characters.");
+      return;
+    }
+    setVendorAccessBusy((current) => ({ ...current, [id]: true }));
+    try {
+      const response = await fetch(`/api/admin/vendor-access-requests/${encodeURIComponent(id)}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          decision,
+          internalNote: vendorAccessNotes[id] || "",
+          ...(decision === "REJECT" ? { rejectionReason } : {}),
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        setMessage(data.error || "Could not review vendor access request.");
+        return;
+      }
+      setMessage(decision === "APPROVE" ? "Vendor access approved. The account is now linked to its shop." : "Vendor access request rejected; the applicant has been notified.");
+      await Promise.all([refreshAdminVendorAccessRequests(), refreshAdminVendors(), refreshAdminStats()]);
+    } catch {
+      setMessage("Could not reach Fit Bazar. The request has not been changed; please retry.");
+    } finally {
+      setVendorAccessBusy((current) => ({ ...current, [id]: false }));
+    }
   };
 
   const removeVendor = async (vendor: AdminVendor) => {
@@ -1566,6 +1643,78 @@ export default function AdminDashboard() {
                   No vendors found for this search.
                 </div>
               ) : null}
+            </div>
+          </div>
+
+          <div id="vendor-access-requests" className="mt-4 rounded-[8px] bg-card p-5 scroll-mt-24">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-[16px] font-semibold text-text-primary">{t("vendor_access_requests")}</h2>
+                <p className="mt-1 text-[13px] text-text-muted">Review account identity and shop details. Approval is the only action that grants vendor access.</p>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className="badge badge-amber">{vendorAccessRequests.filter((item) => item.status === "PENDING").length} pending</span>
+                <button type="button" onClick={() => void refreshAdminVendorAccessRequests()} className="btn-ghost min-h-9 px-3">Refresh</button>
+              </div>
+            </div>
+            <div className="mt-4 space-y-3">
+              {vendorAccessRequests.map((request) => {
+                const profile = request.user.vendorProfile;
+                const existingShop = profile || request.vendor;
+                const isPending = request.status === "PENDING";
+                return (
+                  <article key={request.id} className="rounded-[8px] border border-border-light p-4">
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="text-[15px] font-semibold text-text-primary">{request.shopName}</h3>
+                          <span className={`badge ${request.status === "APPROVED" ? "badge-green" : request.status === "REJECTED" ? "badge-orange" : "badge-amber"}`}>{request.status}</span>
+                          {existingShop ? <span className="badge badge-pink">Existing shop profile</span> : <span className="badge">New shop application</span>}
+                        </div>
+                        <p className="mt-1 text-[13px] text-text-secondary">{request.user.name || "No account name"} • {request.user.email}</p>
+                        <p className="mt-1 text-[12px] text-text-muted">Account: {request.user.role} • Joined {formatAdminDate(request.user.createdAt)} • Requested {formatAdminDate(request.createdAt)}</p>
+                      </div>
+                      {request.reviewedAt ? <p className="text-[12px] text-text-muted">Reviewed {formatAdminDate(request.reviewedAt)}{request.reviewedBy ? ` by ${request.reviewedBy.name || request.reviewedBy.email}` : ""}</p> : null}
+                    </div>
+
+                    <div className="mt-4 grid gap-3 rounded-[8px] bg-[var(--bg-surface)] p-3 text-[13px] sm:grid-cols-2">
+                      <p><span className="font-medium text-text-primary">Shop request:</span> {request.shopName}</p>
+                      <p><span className="font-medium text-text-primary">Category:</span> {request.category || "Not provided"}</p>
+                      <p><span className="font-medium text-text-primary">Business phone:</span> {request.phone || request.user.phone || "Not provided"}</p>
+                      <p><span className="font-medium text-text-primary">Location:</span> {[request.address, request.district].filter(Boolean).join(", ") || "Not provided"}</p>
+                      {request.description ? <p className="sm:col-span-2"><span className="font-medium text-text-primary">About:</span> {request.description}</p> : null}
+                    </div>
+
+                    <div className="mt-3 rounded-[8px] border border-border-light p-3 text-[13px]">
+                      <p className="font-semibold text-text-primary">{profile ? "Linked vendor profile" : "Vendor profile"}</p>
+                      {profile ? <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-text-secondary">
+                        <span>{profile.shopName} ({profile.slug})</span>
+                        <span>{profile._count.products} products</span>
+                        <span>{profile._count.orders} historical orders</span>
+                        <span>{profile.deletedAt ? "Archived" : profile.isSuspended ? "Suspended" : profile.isApproved ? "Approved" : "Awaiting approval"}</span>
+                      </div> : request.vendor ? <p className="mt-1 text-text-secondary">{request.vendor.shopName} ({request.vendor.slug})</p> : <p className="mt-1 text-text-muted">No existing profile. Approval will create one shop profile; no role or profile is created by the applicant.</p>}
+                    </div>
+
+                    {request.rejectionReason ? <p className="mt-3 rounded-[8px] bg-red-50 p-3 text-[13px] text-red-800"><span className="font-semibold">Rejection reason:</span> {request.rejectionReason}</p> : null}
+                    {request.internalNote ? <p className="mt-2 rounded-[8px] bg-[var(--bg-surface)] p-3 text-[13px] text-text-secondary"><span className="font-semibold text-text-primary">Internal note:</span> {request.internalNote}</p> : null}
+
+                    {isPending ? <div className="mt-4 grid gap-3">
+                      <label className="grid gap-1 text-[12px] font-medium text-text-secondary">Internal note (admin only)
+                        <textarea rows={2} maxLength={1000} value={vendorAccessNotes[request.id] || ""} onChange={(event) => setVendorAccessNotes((current) => ({ ...current, [request.id]: event.target.value }))} placeholder="Optional review note" />
+                      </label>
+                      <label className="grid gap-1 text-[12px] font-medium text-text-secondary">Rejection reason (required to reject)
+                        <textarea rows={2} maxLength={500} value={vendorAccessReasons[request.id] || ""} onChange={(event) => setVendorAccessReasons((current) => ({ ...current, [request.id]: event.target.value }))} placeholder="Tell the applicant what they need to fix" />
+                      </label>
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <button type="button" disabled={Boolean(vendorAccessBusy[request.id])} onClick={() => void reviewVendorAccessRequest(request.id, "REJECT")} className="btn-ghost min-h-10 px-4 text-red-700 disabled:opacity-50">{vendorAccessBusy[request.id] ? "Saving…" : "Reject request"}</button>
+                        <button type="button" disabled={Boolean(vendorAccessBusy[request.id]) || Boolean(profile?.deletedAt) || Boolean(profile?.isSuspended)} onClick={() => void reviewVendorAccessRequest(request.id, "APPROVE")} className="btn-primary min-h-10 px-4 disabled:cursor-not-allowed disabled:opacity-50">{vendorAccessBusy[request.id] ? "Saving…" : profile ? "Approve and link existing shop" : "Approve and create shop"}</button>
+                      </div>
+                      {profile?.deletedAt || profile?.isSuspended ? <p className="text-right text-[12px] text-fb-orange">Restore or unsuspend this vendor profile before approving access.</p> : null}
+                    </div> : null}
+                  </article>
+                );
+              })}
+              {!vendorAccessRequests.length ? <div className="rounded-[8px] border border-border-light bg-[var(--bg-surface)] p-4 text-[13px] text-text-muted">No vendor access requests yet.</div> : null}
             </div>
           </div>
 

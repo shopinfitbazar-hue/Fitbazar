@@ -12,6 +12,7 @@ import {
 import { useWishlist } from "@/lib/wishlist";
 import { formatPriceNpr } from "@/lib/catalog";
 import { useLanguage } from "@/lib/LanguageContext";
+import VendorAccessCard from "@/components/VendorAccessCard";
 
 const sidebarLinks = [
   { icon: User, labelKey: "dashboard", href: "/account/dashboard" },
@@ -187,6 +188,8 @@ export default function AccountDashboard() {
                 {!loading && orders.length === 0 ? <p className="text-[14px] text-text-muted">{t("recent_orders_hint")}</p> : null}
               </div>
             </div>
+
+            {profile?.role === "CUSTOMER" ? <VendorAccessCard /> : null}
 
             <div className="grid md:grid-cols-2 gap-4">
               <Link href="/products" className="flex items-center gap-4 rounded-[8px] bg-card p-6 shadow-[var(--shadow-sm)] transition-shadow hover:shadow-[var(--shadow-md)]">

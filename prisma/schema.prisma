@@ -13,6 +13,12 @@ enum Role {
   ADMIN
 }
 
+enum VendorAccessRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
 enum OrderStatus {
   PENDING
   RECEIVED
@@ -161,6 +167,8 @@ model User {
   accounts           Account[]
   sessions           Session[]
   vendorProfile      Vendor?
+  vendorAccessRequests VendorAccessRequest[] @relation("VendorAccessRequestApplicant")
+  vendorAccessReviews VendorAccessRequest[] @relation("VendorAccessRequestReviewer")
   deliveryProfile    DeliveryPartner?
   orders             Order[]
   reviews            Review[]
@@ -221,6 +229,7 @@ model ShopFollow {
 
 model Vendor {
   followers          ShopFollow[]
+  accessRequests     VendorAccessRequest[]
   id                 String         @id @default(cuid())
   userId             String         @unique
   user               User           @relation(fields: [userId], references: [id])
@@ -271,6 +280,32 @@ model Vendor {
   @@index([createdAt])
   @@index([shopName])
   @@index([isApproved, isSuspended, deletedAt])
+}
+
+model VendorAccessRequest {
+  id                String                     @id @default(cuid())
+  userId            String
+  user              User                       @relation("VendorAccessRequestApplicant", fields: [userId], references: [id], onDelete: Cascade)
+  vendorId          String?
+  vendor            Vendor?                    @relation(fields: [vendorId], references: [id], onDelete: SetNull)
+  status            VendorAccessRequestStatus  @default(PENDING)
+  shopName          String
+  description       String?                    @db.Text
+  category          String?
+  phone             String?
+  address           String?
+  district          String?
+  internalNote      String?                    @db.Text
+  rejectionReason   String?                    @db.Text
+  reviewedByUserId  String?
+  reviewedBy        User?                      @relation("VendorAccessRequestReviewer", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  reviewedAt        DateTime?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([vendorId, createdAt])
 }
 
 model AdminActionLog {

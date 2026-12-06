@@ -36,6 +36,8 @@ import { getShippingAmount } from "../src/lib/shipping";
 import { buildAppUrl, hashOpaqueToken } from "../src/lib/tokens";
 import { t } from "../src/lib/translations";
 import { getVendorAccessState } from "../src/lib/vendor-access";
+import { normalizeVendorAccessRequestInput } from "../src/lib/vendor-access-request";
+import { resolvePostLoginPath } from "../src/lib/auth-redirect";
 import { getPreviousNepalDayRange, parseNepalDateRange } from "../src/lib/report-period";
 import { buildAdminReportPdf } from "../src/lib/report-pdf";
 import { resolveCredentialMobileApp } from "../src/lib/mobile-app-role";
@@ -95,6 +97,25 @@ run("catalog search corrects common customer spelling without a hardcoded alias"
   assert.equal(correctCatalogSearchQuery("shrit", vocabulary), "shirt");
   assert.equal(correctCatalogSearchQuery("silk sari", vocabulary), "silk saree");
   assert.equal(searchEditDistance("sari", "saree"), 2);
+});
+
+run("vendor access requests validate business details and trim user input", () => {
+  assert.deepEqual(normalizeVendorAccessRequestInput({ shopName: "  Silk House  ", category: " Sarees ", phone: " 9800000000 " }), {
+    shopName: "Silk House",
+    category: "Sarees",
+    phone: "9800000000",
+  });
+  assert.equal(normalizeVendorAccessRequestInput({ shopName: " " }), null);
+  assert.equal(normalizeVendorAccessRequestInput({ shopName: "x".repeat(121) }), null);
+  assert.equal(normalizeVendorAccessRequestInput(null), null);
+});
+
+run("approved vendors are sent to their dashboard after login", () => {
+  assert.equal(resolvePostLoginPath("/account/dashboard", "VENDOR"), "/vendor/dashboard");
+  assert.equal(resolvePostLoginPath("/products?sort=newest", "VENDOR"), "/vendor/dashboard");
+  assert.equal(resolvePostLoginPath("/vendor/dashboard", "VENDOR", false), "/account/vendor-access");
+  assert.equal(resolvePostLoginPath("/vendor/products", "VENDOR"), "/vendor/products");
+  assert.equal(resolvePostLoginPath("/products", "CUSTOMER"), "/products");
 });
 
 run("cache headers keep public CDN cache and private no-store separate", () => {

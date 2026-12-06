@@ -10,6 +10,12 @@
 .expo/
 **/.expo/*
 apps/customer/builds/
+apps/customer/build-*.apk
+apps/customer/android/.gradle/
+apps/customer/android/app/build/
+apps/customer/android/app/.cxx/
+apps/customer/android/build/
+apps/customer/android/local.properties
 apps/customer/firebase-service-account*.json
 firebase-debug.log
 **/dist/
