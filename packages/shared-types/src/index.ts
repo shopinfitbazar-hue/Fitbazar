@@ -61,6 +61,7 @@ export type PublicProductSummary = {
   slug: string;
   name: string;
   description?: string | null;
+  tiktokUrl?: string | null;
   price: number;
   compareAtPrice?: number | null;
   discountPct?: number;
@@ -152,14 +153,35 @@ export type CartItemDto = {
 
 export type AddressDto = {
   id?: string;
+  label?: "HOME" | "WORK" | "OTHER" | string;
   name: string;
   phone: string;
   line1: string;
+  additionalDetails?: string | null;
   zone: string;
   district: string;
   pincode?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  deliveryInstructions?: string | null;
   email?: string;
   isDefault?: boolean;
+};
+
+export type AddressPlaceSuggestionDto = {
+  placeId: string;
+  description: string;
+  mainText: string;
+  secondaryText: string;
+};
+
+export type ResolvedAddressPlaceDto = {
+  formattedAddress: string;
+  district: string;
+  zone: string;
+  pincode: string;
+  latitude: number;
+  longitude: number;
 };
 
 export type CustomerProfileDto = {
@@ -235,6 +257,7 @@ export type OrderItemDto = {
 };
 
 export type OrderDto = {
+  invoice?: { invoiceNumber: string } | null;
   shopQr?: {reference: string | null} | null;
   id: string;
   orderNumber: string;

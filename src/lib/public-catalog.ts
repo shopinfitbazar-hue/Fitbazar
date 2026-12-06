@@ -158,6 +158,7 @@ function productSelect() {
     slug: true,
     name: true,
     description: true,
+    tiktokUrl: true,
     price: true,
     compareAtPrice: true,
     discountPct: true,

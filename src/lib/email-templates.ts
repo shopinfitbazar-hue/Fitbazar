@@ -92,11 +92,11 @@ export function renderCustomerWelcomeEmail(name: string, shopUrl: string) {
 
 export function renderOrderPlacedEmail(name: string, orderNumber: string, orderUrl: string) {
   return renderShell(
-    "Your Fit Bazar order is confirmed",
-    `Hello ${name}, your order ${orderNumber} has been placed successfully. We will keep you updated as the vendor prepares it.`,
+    "Your order has been placed",
+    `Hello ${name}, your order ${orderNumber} has been received and is waiting for vendor approval. It is not confirmed yet. We will send your vendor-issued invoice and confirmation after the vendor accepts it.`,
     "View Order",
     orderUrl,
-    "Thank you for shopping with Fit Bazar.",
+    "Thank you for shopping with Fit Bazar. You can track vendor approval from your order details.",
   );
 }
 

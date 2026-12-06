@@ -45,6 +45,7 @@ export function mapProductToCard(product: ProductWithVendor): ProductCardProps {
     vendorSlug: getPublicVendorSlug(product.vendor),
     whatsapp: product.vendor.whatsapp,
     tiktok: product.vendor.tiktok,
+    productTikTokUrl: product.tiktokUrl,
     rating,
     reviewCount: product._count?.reviews ?? product.reviews?.length,
     soldCount: product.totalSold,

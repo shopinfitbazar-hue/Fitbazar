@@ -1,19 +1,17 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireCustomerSession } from "@/lib/server-auth";
+import { hasRequiredAddressFields, sanitizeAddressInput } from "@/lib/address-input";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireCustomerSession();
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
 
     const addresses = await prisma.address.findMany({
-      where: { userId: session.user.id },
+      where: { userId: auth.session.user.id },
       orderBy: [{ isDefault: "desc" }, { createdAt: "desc" }],
     });
 
@@ -26,41 +24,21 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
-    const body = (await request.json()) as {
-      name?: string;
-      phone?: string;
-      line1?: string;
-      zone?: string;
-      district?: string;
-      isDefault?: boolean;
-    };
-
-    if (!body.name || !body.phone || !body.line1 || !body.zone || !body.district) {
+    const auth = await requireCustomerSession();
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
+    const parsed = sanitizeAddressInput(await request.json().catch(() => null));
+    const addressInput = parsed.value;
+    if (!addressInput) return NextResponse.json({ error: parsed.error }, { status: 400 });
+    if (!hasRequiredAddressFields(addressInput)) {
       return NextResponse.json({ error: "Missing required address fields" }, { status: 400 });
     }
 
-    if (body.isDefault) {
-      await prisma.address.updateMany({
-        where: { userId: session.user.id },
-        data: { isDefault: false },
-      });
-    }
-
-    const address = await prisma.address.create({
-      data: {
-        userId: session.user.id,
-        name: body.name.trim(),
-        phone: body.phone.trim(),
-        line1: body.line1.trim(),
-        zone: body.zone.trim(),
-        district: body.district.trim(),
-        isDefault: Boolean(body.isDefault),
-      },
+    const address = await prisma.$transaction(async (tx) => {
+      const userId = auth.session.user.id;
+      const existingCount = await tx.address.count({ where: { userId } });
+      const isDefault = addressInput.isDefault === true || existingCount === 0;
+      if (isDefault) await tx.address.updateMany({ where: { userId }, data: { isDefault: false } });
+      return tx.address.create({ data: { ...addressInput, label: addressInput.label || "HOME", userId, isDefault } });
     });
 
     return NextResponse.json({ address }, { status: 201 });

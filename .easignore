@@ -11,11 +11,7 @@
 **/.expo/*
 apps/customer/builds/
 apps/customer/build-*.apk
-apps/customer/android/.gradle/
-apps/customer/android/app/build/
-apps/customer/android/app/.cxx/
-apps/customer/android/build/
-apps/customer/android/local.properties
+/apps/customer/android/
 apps/customer/firebase-service-account*.json
 firebase-debug.log
 **/dist/
@@ -59,11 +55,6 @@ next-env.d.ts
 .env*
 .git
 
-# Exclude generated Android build caches and historical local APKs, but keep native project sources.
-/apps/customer/android/.gradle/
-/apps/customer/android/app/build/
-/apps/customer/android/app/.cxx/
-/apps/customer/android/build/
-/apps/customer/android/local.properties
+# Expo generates the native project from app.config.js on the build worker.
 /apps/customer/build-*.apk
 /public/downloads/*.apk

@@ -15,6 +15,7 @@ import { useToast } from "@/lib/ToastContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import type { SupportedPaymentMethod } from "@/lib/payment-types";
 import { getDeliveryMessage } from "@/lib/pincode";
+import { AddressLocationPicker } from "@/components/address/AddressLocationPicker";
 
 const zones = ["Kathmandu"];
 const supportedCheckoutPaymentIds: SupportedPaymentMethod[] = ["COD", "SHOP_QR", "ESEWA", "KHALTI", "CONNECTIPS", "FONEPAY", "LOCAL_CARD"];
@@ -30,6 +31,22 @@ type ShopQrPreview = {
     shippingAmount: number;
     totalAmount: number;
   }>;
+};
+
+type SavedAddress = {
+  id: string;
+  label: string;
+  name: string;
+  phone: string;
+  line1: string;
+  additionalDetails: string | null;
+  zone: string;
+  district: string;
+  pincode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  deliveryInstructions: string | null;
+  isDefault: boolean;
 };
 
 function isCheckoutPaymentId(value: string): value is SupportedPaymentMethod {
@@ -52,7 +69,13 @@ function CheckoutPageInner() {
     pincode: "",
     address: "",
     landmark: "",
+    deliveryInstructions: "",
+    latitude: null as number | null,
+    longitude: null as number | null,
   });
+  const [savedAddresses, setSavedAddresses] = useState<SavedAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
+  const defaultAddressAppliedFor = useRef<string | null>(null);
   const [selectedDelivery, setSelectedDelivery] = useState("standard");
   const [selectedPayment, setSelectedPayment] = useState<SupportedPaymentMethod>("COD");
   const [couponDiscount, setCouponDiscount] = useState(0);
@@ -110,6 +133,42 @@ function CheckoutPageInner() {
       }));
     }
   }, [session]);
+
+  useEffect(() => {
+    const userId = session?.user?.id;
+    if (status !== "authenticated" || !userId) return;
+    let active = true;
+    void fetch("/api/account/addresses", { cache: "no-store" })
+      .then(async (response) => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Could not load saved addresses.");
+        if (!active) return;
+        const addresses = (data.addresses || []) as SavedAddress[];
+        setSavedAddresses(addresses);
+        if (defaultAddressAppliedFor.current !== userId) {
+          const preferred = addresses.find((item) => item.isDefault) || addresses[0];
+          if (preferred) {
+            setFormData((current) => current.address ? current : {
+              ...current,
+              name: preferred.name,
+              phone: preferred.phone,
+              address: preferred.line1,
+              landmark: preferred.additionalDetails || "",
+              zone: preferred.zone,
+              district: preferred.district,
+              pincode: preferred.pincode || "",
+              deliveryInstructions: preferred.deliveryInstructions || "",
+              latitude: preferred.latitude,
+              longitude: preferred.longitude,
+            });
+            setSelectedAddressId(preferred.id);
+          }
+          defaultAddressAppliedFor.current = userId;
+        }
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [session?.user?.id, status]);
 
   useEffect(() => {
     async function hydrateCheckoutConfig() {
@@ -204,7 +263,8 @@ function CheckoutPageInner() {
               name: formData.name,
               phone: formData.phone,
               email: formData.email,
-              line1: `${formData.address}${formData.landmark ? `, ${formData.landmark}` : ""}`,
+              line1: formData.address,
+              additionalDetails: formData.landmark,
               zone: formData.zone,
               district: formData.district,
               pincode: formData.pincode,
@@ -264,7 +324,25 @@ function CheckoutPageInner() {
   };
 
   const handleInputChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    setSelectedAddressId(null);
     setFormData((current) => ({ ...current, [event.target.name]: event.target.value }));
+  };
+
+  const selectSavedAddress = (saved: SavedAddress) => {
+    setSelectedAddressId(saved.id);
+    setFormData((current) => ({
+      ...current,
+      name: saved.name,
+      phone: saved.phone,
+      address: saved.line1,
+      landmark: saved.additionalDetails || "",
+      zone: saved.zone,
+      district: saved.district,
+      pincode: saved.pincode || "",
+      deliveryInstructions: saved.deliveryInstructions || "",
+      latitude: saved.latitude,
+      longitude: saved.longitude,
+    }));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -325,7 +403,11 @@ function CheckoutPageInner() {
             name: formData.name,
             phone: formData.phone,
             email: formData.email,
-            line1: `${formData.address}${formData.landmark ? `, ${formData.landmark}` : ""}`,
+            line1: formData.address,
+            additionalDetails: formData.landmark,
+            deliveryInstructions: formData.deliveryInstructions,
+            latitude: formData.latitude,
+            longitude: formData.longitude,
             zone: formData.zone,
             district: formData.district,
             pincode: formData.pincode,
@@ -503,7 +585,28 @@ function CheckoutPageInner() {
                   <span className="rounded-[4px] bg-[var(--green-bg)] px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-success">Kathmandu</span>
                 </div>
 
+                {savedAddresses.length ? <div className="mb-5">
+                  <div className="mb-2 flex items-center justify-between gap-3">
+                    <p className="text-[13px] font-semibold text-text-primary">Choose a saved address</p>
+                    <button type="button" onClick={() => { setSelectedAddressId(null); setFormData((current) => ({ ...current, address: "", landmark: "", deliveryInstructions: "", pincode: "", latitude: null, longitude: null })); }} className="text-[12px] font-semibold text-fb-pink">Add new</button>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {savedAddresses.map((saved) => <button key={saved.id} type="button" onClick={() => selectSavedAddress(saved)} className={`min-w-0 rounded-[6px] border p-3 text-left transition-colors ${selectedAddressId === saved.id ? "border-fb-pink bg-fb-pink-bg" : "border-border-light bg-[var(--bg-surface)] hover:border-fb-pink"}`}>
+                      <span className="flex items-center justify-between gap-2 text-[12px] font-bold text-text-primary"><span>{saved.label === "WORK" ? "Work" : saved.label === "OTHER" ? "Other" : "Home"}</span>{saved.isDefault ? <span className="text-[10px] text-success">Default</span> : null}</span>
+                      <span className="mt-1 block truncate text-[12px] text-text-secondary">{saved.line1}{saved.additionalDetails ? `, ${saved.additionalDetails}` : ""}</span>
+                      <span className="mt-1 block truncate text-[11px] text-text-muted">{saved.district}, {saved.zone}</span>
+                    </button>)}
+                  </div>
+                </div> : null}
+
                 <div className="grid gap-4 md:grid-cols-2">
+                  <AddressLocationPicker
+                    value={{ line1: formData.address, district: formData.district, zone: formData.zone, pincode: formData.pincode, latitude: formData.latitude, longitude: formData.longitude }}
+                    onChange={(next) => {
+                      setSelectedAddressId(null);
+                      setFormData((current) => ({ ...current, ...next }));
+                    }}
+                  />
                   <div className="md:col-span-2">
                     <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">{t("full_name")}</label>
                     <input type="text" name="name" value={formData.name} onChange={handleInputChange} required placeholder={t("enter_full_name")} />
@@ -556,6 +659,11 @@ function CheckoutPageInner() {
                     <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">{t("landmark")}</label>
                     <input type="text" name="landmark" value={formData.landmark} onChange={handleInputChange} placeholder={t("landmark_example")} />
                   </div>
+                  <div className="md:col-span-2">
+                    <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">Delivery instructions (optional)</label>
+                    <textarea name="deliveryInstructions" value={formData.deliveryInstructions} onChange={handleInputChange} maxLength={500} rows={2} placeholder="Floor, gate details, or call before delivery" />
+                  </div>
+                  <p className="md:col-span-2 text-[11px] leading-relaxed text-text-muted">Fit Bazar connects you with independent shops. Each shop accepts and fulfils its part of your order.</p>
                 </div>
               </div>
 

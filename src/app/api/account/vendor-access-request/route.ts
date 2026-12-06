@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Role, VendorAccessRequestStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import { requireUserSession } from "@/lib/server-auth";
+import { getBearerToken, loadMobileSession, MobileAuthError } from "@/lib/mobile-auth";
 import { normalizeVendorAccessRequestInput } from "@/lib/vendor-access-request";
 
 export const dynamic = "force-dynamic";
@@ -20,9 +21,18 @@ const vendorProfileSelect = {
   district: true,
 } as const;
 
-export async function GET() {
+async function requireApplicant(request: Request) {
+  if (!request.headers.has("authorization")) return requireUserSession();
+  const mobile = await loadMobileSession(getBearerToken(request.headers));
+  if (mobile.app !== "CUSTOMER_APP" && mobile.app !== "VENDOR_APP") {
+    throw new MobileAuthError("Customer or vendor account required.", 403);
+  }
+  return { session: { user: { id: mobile.user.id } } };
+}
+
+export async function GET(request: Request) {
   try {
-    const auth = await requireUserSession();
+    const auth = await requireApplicant(request);
     if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
 
     const user = await prisma.user.findUnique({
@@ -74,6 +84,7 @@ export async function GET() {
       } : null,
     }, { headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
+    if (error instanceof MobileAuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     console.error("Unable to load vendor access request", error);
     return NextResponse.json({ error: "Could not load vendor access status." }, { status: 500 });
   }
@@ -81,7 +92,7 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const auth = await requireUserSession();
+    const auth = await requireApplicant(request);
     if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
 
     const user = await prisma.user.findUnique({
@@ -147,6 +158,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({ request: vendorRequest, status: vendorRequest.status }, { status: 201 });
   } catch (error) {
+    if (error instanceof MobileAuthError) return NextResponse.json({ error: error.message }, { status: error.status });
     if (error && typeof error === "object" && "code" in error && error.code === "P2002") {
       return NextResponse.json({ error: "A vendor access request is already awaiting review." }, { status: 409 });
     }

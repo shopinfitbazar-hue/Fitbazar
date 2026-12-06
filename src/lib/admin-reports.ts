@@ -41,6 +41,9 @@ export async function generateAdminReport(input: {
     whatsappClicks,
     tiktokClicks,
     adminActions,
+    orderEvents,
+    invoicesIssued,
+    invoiceMailAttempts,
   ] = await Promise.all([
     prisma.vendor.count(),
     prisma.vendor.count({ where: { createdAt } }),
@@ -62,9 +65,16 @@ export async function generateAdminReport(input: {
     prisma.analyticsEvent.count({ where: { createdAt, eventType: { in: ["SHOP_WHATSAPP", "PRODUCT_WHATSAPP"] } } }),
     prisma.analyticsEvent.count({ where: { createdAt, eventType: { in: ["SHOP_TIKTOK", "PRODUCT_TIKTOK"] } } }),
     prisma.adminActionLog.count({ where: { createdAt } }),
+    prisma.orderStatusEvent.groupBy({ by: ["action"], where: {
+      createdAt,
+      action: { in: ["VENDOR_ACCEPTED", "VENDOR_DECLINED", "CANCELLATION_APPROVED", "CANCELLATION_REJECTED"] },
+    }, _count: { _all: true } }),
+    prisma.orderInvoice.count({ where: { createdAt } }),
+    prisma.orderInvoiceEmailAttempt.groupBy({ by: ["status"], where: { attemptedAt: createdAt }, _count: { _all: true } }),
   ]);
 
   const statusCount = (status: string) => countFor(orderStatuses, status);
+  const eventCount = (action: string) => orderEvents.find((event) => event.action === action)?._count._all ?? 0;
   const metrics = {
     vendors: { total: vendorTotal, new: newVendors, active: activeVendors, suspended: suspendedVendors, deleted: deletedVendors },
     customers: { total: customerTotal, new: newCustomers },
@@ -87,6 +97,15 @@ export async function generateAdminReport(input: {
       tiktokClicks,
       adminActions,
       systemErrors: "Unavailable",
+    },
+    fulfillment: {
+      accepted: eventCount("VENDOR_ACCEPTED"),
+      declined: eventCount("VENDOR_DECLINED"),
+      cancellationsApproved: eventCount("CANCELLATION_APPROVED"),
+      cancellationsRejected: eventCount("CANCELLATION_REJECTED"),
+      invoicesIssued,
+      invoiceEmailsSent: countFor(invoiceMailAttempts, "SENT"),
+      invoiceEmailFailures: countFor(invoiceMailAttempts, "FAILED"),
     },
   };
 

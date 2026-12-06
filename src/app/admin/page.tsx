@@ -109,6 +109,7 @@ interface AdminProduct {
 }
 
 interface AdminOrder {
+  invoice?: { invoiceNumber: string; emailStatus: string } | null;
   id: string;
   orderNumber: string;
   totalAmount: number;
@@ -399,7 +400,7 @@ const initialAdminPagination: AdminPaginationState = ADMIN_LIST_KEYS.reduce(
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 const adminOrderStatusOptions: Record<string, string[]> = {
-  PENDING: ["RECEIVED", "CANCELLED", "DISPUTED"],
+  PENDING: ["CANCELLED", "DISPUTED"],
   RECEIVED: ["PACKED", "CANCELLED", "DISPUTED"],
   PACKED: ["HANDED_TO_DELIVERY", "CANCELLED", "DISPUTED"],
   HANDED_TO_DELIVERY: ["DELIVERED", "CANCELLED", "DISPUTED"],
@@ -2060,6 +2061,10 @@ export default function AdminDashboard() {
                               <p className="text-sm text-text-muted">
                                 {new Date(order.createdAt).toLocaleDateString("en-NP")} • {order.paymentMethod} • {order.paymentStatus}
                               </p>
+                              {order.invoice && <p className="mt-1 break-words text-sm text-text-muted">
+                                <a className="font-semibold underline" href={`/api/orders/${encodeURIComponent(order.id)}/invoice`} download>{order.invoice.invoiceNumber}</a>
+                                {" · "}Email: {order.invoice.emailStatus.toLowerCase()}
+                              </p>}
                             </div>
                           </div>
 

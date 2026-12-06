@@ -10,6 +10,7 @@ import SmartImage from "@/components/ui/SmartImage";
 import { formatPriceNpr } from "@/lib/catalog";
 import { useLanguage } from "@/lib/LanguageContext";
 import { useToast } from "@/lib/ToastContext";
+import { FIT_BAZAR_INVOICE_DISCLAIMER } from "@/lib/invoice-terms";
 
 interface DeliveryAddress {
   name?: string;
@@ -32,6 +33,7 @@ interface OrderListItem {
   statusHistory?: Array<{ action: string; reason: string | null; createdAt: string }>;
   paymentMethod: string;
   paymentStatus: string;
+  invoice?: { invoiceNumber: string; emailStatus: string; createdAt: string } | null;
   totalAmount: number;
   createdAt: string;
   deliveryAddress?: DeliveryAddress;
@@ -114,9 +116,9 @@ function OrderInvoice({ order }: { order: OrderListItem }) {
     <section className="account-invoice-print rounded-[8px] border border-border-light bg-card p-4 shadow-[var(--shadow-sm)] sm:p-6 lg:p-8">
       <div className="mb-6 flex flex-col gap-3 border-b border-border-light pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-fb-pink">Fit Bazar Official Bill</p>
-          <h2 className="mt-1 text-[26px] font-bold text-text-primary">Invoice</h2>
-          <p className="mt-1 text-[13px] text-text-muted">Bill #{order.orderNumber}</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-fb-pink">Invoice issued by {order.vendor.shopName}</p>
+          <h2 className="mt-1 text-[26px] font-bold text-text-primary">Vendor Invoice</h2>
+          <p className="mt-1 text-[13px] text-text-muted">Invoice #{order.invoice?.invoiceNumber || order.orderNumber} · Order #{order.orderNumber}</p>
         </div>
         <div className="rounded-[8px] bg-[var(--bg-surface)] px-4 py-3 text-left sm:text-right">
           <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-text-muted">Amount Due</p>
@@ -275,6 +277,7 @@ function OrderInvoice({ order }: { order: OrderListItem }) {
           </div>
         </div>
       </div>
+      <p className="mt-6 border-t border-border-light pt-4 text-[11px] leading-relaxed text-text-muted">{FIT_BAZAR_INVOICE_DISCLAIMER}</p>
     </section>
   );
 }
@@ -337,7 +340,7 @@ export default function OrdersPage() {
         return;
       }
 
-      addToast("Bill email sent successfully.", "success");
+      addToast(data.alreadySent ? "Your invoice has already been emailed." : "Invoice sent to your email.", "success");
     } catch {
       addToast("Bill email could not be sent.", "error");
     } finally {
@@ -462,23 +465,11 @@ export default function OrdersPage() {
                           <FileText className="h-4 w-4" />
                           {isSelected ? t("hide_details") : "View Bill"}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => printBill(order)}
-                          className="inline-flex h-10 items-center gap-2 rounded-full bg-text-primary px-4 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
-                        >
-                          <Printer className="h-4 w-4" />
-                          Print
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => emailBill(order)}
-                          disabled={emailingOrder === order.id}
-                          className="inline-flex h-10 items-center gap-2 rounded-full border border-border-default bg-card px-4 text-[13px] font-semibold text-text-primary transition-colors hover:border-fb-pink hover:text-fb-pink disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <Mail className="h-4 w-4" />
-                          {emailingOrder === order.id ? "Sending" : "Email Bill"}
-                        </button>
+                        {order.invoice ? <>
+                          <a href={`/api/orders/${encodeURIComponent(order.id)}/invoice`} className="inline-flex h-10 items-center gap-2 rounded-full border border-border-default bg-card px-4 text-[13px] font-semibold text-text-primary hover:border-fb-pink hover:text-fb-pink"><FileText className="h-4 w-4" />Download PDF</a>
+                          <button type="button" onClick={() => printBill(order)} className="inline-flex h-10 items-center gap-2 rounded-full bg-text-primary px-4 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"><Printer className="h-4 w-4" />Print</button>
+                          <button type="button" onClick={() => emailBill(order)} disabled={emailingOrder === order.id} className="inline-flex h-10 items-center gap-2 rounded-full border border-border-default bg-card px-4 text-[13px] font-semibold text-text-primary transition-colors hover:border-fb-pink hover:text-fb-pink disabled:cursor-not-allowed disabled:opacity-60"><Mail className="h-4 w-4" />{emailingOrder === order.id ? "Sending" : "Email invoice"}</button>
+                        </> : <span className="rounded-full bg-[var(--amber-bg)] px-3 py-2 text-[12px] font-semibold text-text-secondary">Invoice after vendor acceptance</span>}
                       </div>
                     </div>
                   </div>
@@ -493,27 +484,15 @@ export default function OrdersPage() {
                           </div>
                           <p className="text-[13px] text-text-muted">{t("vendor")}: {order.vendor.shopName}</p>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => printBill(order)}
-                          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-text-primary px-4 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"
-                        >
-                          <Printer className="h-4 w-4" />
-                          Print Bill
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => emailBill(order)}
-                          disabled={emailingOrder === order.id}
-                          className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-border-default bg-card px-4 text-[13px] font-semibold text-text-primary transition-colors hover:border-fb-pink hover:text-fb-pink disabled:cursor-not-allowed disabled:opacity-60"
-                        >
-                          <Mail className="h-4 w-4" />
-                          {emailingOrder === order.id ? "Sending" : "Email Bill"}
-                        </button>
+                        {order.invoice ? <>
+                          <a href={`/api/orders/${encodeURIComponent(order.id)}/invoice`} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-border-default bg-card px-4 text-[13px] font-semibold text-text-primary hover:border-fb-pink hover:text-fb-pink"><FileText className="h-4 w-4" />Download PDF</a>
+                          <button type="button" onClick={() => printBill(order)} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full bg-text-primary px-4 text-[13px] font-semibold text-white transition-opacity hover:opacity-90"><Printer className="h-4 w-4" />Print invoice</button>
+                          <button type="button" onClick={() => emailBill(order)} disabled={emailingOrder === order.id} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-full border border-border-default bg-card px-4 text-[13px] font-semibold text-text-primary transition-colors hover:border-fb-pink hover:text-fb-pink disabled:cursor-not-allowed disabled:opacity-60"><Mail className="h-4 w-4" />{emailingOrder === order.id ? "Sending" : "Email invoice"}</button>
+                        </> : <p className="text-[13px] text-text-muted">Final invoice will be available and emailed after the vendor accepts this order.</p>}
                       </div>
 
                       <ShopOrderQr id={order.id} />
-                      <OrderInvoice order={order} />
+                      {order.invoice ? <OrderInvoice order={order} /> : <div className="rounded-[8px] border border-[#e8d7b8] bg-[var(--amber-bg)] p-4 text-sm text-text-secondary"><strong>Pending vendor approval.</strong> Your order details are saved. The vendor-issued invoice will be generated and emailed after acceptance.</div>}
 
                       {order.status === "DELIVERED" ? (
                         <div className="account-no-print rounded-[8px] border border-border-light bg-card p-4">

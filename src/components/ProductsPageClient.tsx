@@ -23,6 +23,7 @@ interface ProductApiItem {
   totalSold: number;
   isFestivalSale: boolean;
   isYearRoundSale: boolean;
+  tiktokUrl?: string | null;
   vendor?: {
     id: string;
     shopName: string;
@@ -60,6 +61,7 @@ const mapProductsToCards = (items: ProductApiItem[]): ProductCardProps[] =>
     vendorSlug: product.vendor?.slug || undefined,
     whatsapp: product.vendor?.whatsapp,
     tiktok: product.vendor?.tiktok,
+    productTikTokUrl: product.tiktokUrl,
     rating: product.reviews?.length
       ? Number((product.reviews.reduce((sum, review) => sum + review.rating, 0) / product.reviews.length).toFixed(1))
       : undefined,

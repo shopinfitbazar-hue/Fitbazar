@@ -8,14 +8,21 @@ import { MapPin, Plus, Edit2, Trash2, X, Check } from "lucide-react";
 import { useToast } from "@/lib/ToastContext";
 import { useLanguage } from "@/lib/LanguageContext";
 import { PhoneNumberInput } from "@/components/ui/PhoneNumberInput";
+import { AddressLocationPicker } from "@/components/address/AddressLocationPicker";
 
 interface Address {
   id: string;
+  label: string;
   name: string;
   phone: string;
   line1: string;
+  additionalDetails: string | null;
   zone: string;
   district: string;
+  pincode: string | null;
+  latitude: number | null;
+  longitude: number | null;
+  deliveryInstructions: string | null;
   isDefault: boolean;
 }
 
@@ -29,11 +36,17 @@ export default function AddressesPage() {
   const [editingAddress, setEditingAddress] = useState<Address | null>(null);
   const [loading, setLoading] = useState(true);
   const [formData, setFormData] = useState({
+    label: "HOME",
     name: "",
     phone: "",
     line1: "",
+    additionalDetails: "",
     zone: "Kathmandu",
     district: "",
+    pincode: "",
+    latitude: null as number | null,
+    longitude: null as number | null,
+    deliveryInstructions: "",
     isDefault: false,
   });
 
@@ -58,11 +71,17 @@ export default function AddressesPage() {
 
   const openAddModal = () => {
     setFormData({
+      label: "HOME",
       name: "",
       phone: "",
       line1: "",
+      additionalDetails: "",
       zone: "Kathmandu",
       district: "",
+      pincode: "",
+      latitude: null,
+      longitude: null,
+      deliveryInstructions: "",
       isDefault: addresses.length === 0,
     });
     setEditingAddress(null);
@@ -71,11 +90,17 @@ export default function AddressesPage() {
 
   const openEditModal = (address: Address) => {
     setFormData({
+      label: address.label || "HOME",
       name: address.name,
       phone: address.phone,
       line1: address.line1,
+      additionalDetails: address.additionalDetails || "",
       zone: address.zone,
       district: address.district,
+      pincode: address.pincode || "",
+      latitude: address.latitude,
+      longitude: address.longitude,
+      deliveryInstructions: address.deliveryInstructions || "",
       isDefault: address.isDefault,
     });
     setEditingAddress(address);
@@ -174,13 +199,15 @@ export default function AddressesPage() {
                 ) : null}
 
                 <div className="mb-4">
-                  <span className="text-[16px] font-semibold text-text-primary">{address.name}</span>
+                  <span className="text-[16px] font-semibold text-text-primary">{address.label === "WORK" ? "Work" : address.label === "OTHER" ? "Other" : "Home"}</span>
                 </div>
 
                 <p className="mb-1 text-[14px] font-medium text-text-primary">{address.name}</p>
                 <p className="mb-1 text-sm text-text-muted">{address.phone}</p>
                 <p className="mb-1 text-[14px] text-text-secondary">{address.line1}</p>
-                <p className="text-sm text-text-muted">{address.district}, {address.zone}</p>
+                {address.additionalDetails ? <p className="mb-1 text-sm text-text-muted">{address.additionalDetails}</p> : null}
+                <p className="text-sm text-text-muted">{address.district}, {address.zone}{address.pincode ? ` · ${address.pincode}` : ""}</p>
+                {address.deliveryInstructions ? <p className="mt-2 text-xs text-text-muted">Delivery note: {address.deliveryInstructions}</p> : null}
 
                 <div className="mt-6 flex gap-3 border-t border-border-light pt-4">
                   <button onClick={() => openEditModal(address)} className="flex items-center gap-2 text-sm font-semibold text-text-secondary hover:text-fb-pink">
@@ -227,6 +254,12 @@ export default function AddressesPage() {
 
             <form onSubmit={handleSubmit} className="space-y-4 p-6">
               <div>
+                <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">Address label</label>
+                <div className="grid grid-cols-3 gap-2" role="group" aria-label="Address label">
+                  {[['HOME', 'Home'], ['WORK', 'Work'], ['OTHER', 'Other']].map(([value, label]) => <button key={value} type="button" aria-pressed={formData.label === value} onClick={() => setFormData({ ...formData, label })} className={`min-h-10 rounded-[6px] border text-sm font-semibold ${formData.label === value ? "border-fb-pink bg-fb-pink-bg text-fb-pink" : "border-border-light text-text-secondary"}`}>{label}</button>)}
+                </div>
+              </div>
+              <div>
                 <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">{t("name")}</label>
                 <input value={formData.name} onChange={(event) => setFormData({ ...formData, name: event.target.value })} required placeholder={t("home_office")} />
               </div>
@@ -235,9 +268,16 @@ export default function AddressesPage() {
                 <PhoneNumberInput id="address-phone" label={t("phone_number")} value={formData.phone} onChange={(phone) => setFormData((current) => ({ ...current, phone }))} required placeholder={t("phone_example")} />
               </div>
 
+              <AddressLocationPicker value={{ line1: formData.line1, district: formData.district, zone: formData.zone, pincode: formData.pincode, latitude: formData.latitude, longitude: formData.longitude }} onChange={(next) => setFormData((current) => ({ ...current, ...next }))} />
+
               <div>
                 <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">{t("street_address")}</label>
                 <input value={formData.line1} onChange={(event) => setFormData({ ...formData, line1: event.target.value })} required placeholder={t("house_street_area")} />
+              </div>
+
+              <div>
+                <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">Apartment, floor or nearby landmark</label>
+                <input value={formData.additionalDetails} onChange={(event) => setFormData({ ...formData, additionalDetails: event.target.value })} placeholder="Building, floor or landmark" />
               </div>
 
               <div className="grid gap-4 md:grid-cols-2">
@@ -252,6 +292,17 @@ export default function AddressesPage() {
                 <div>
                   <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">{t("district")}</label>
                   <input value={formData.district} onChange={(event) => setFormData({ ...formData, district: event.target.value })} required placeholder={t("district_example")} />
+                </div>
+              </div>
+
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">Postal code</label>
+                  <input value={formData.pincode} onChange={(event) => setFormData({ ...formData, pincode: event.target.value })} placeholder="44600" />
+                </div>
+                <div>
+                  <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">Delivery instructions</label>
+                  <input value={formData.deliveryInstructions} maxLength={500} onChange={(event) => setFormData({ ...formData, deliveryInstructions: event.target.value })} placeholder="Call before delivery" />
                 </div>
               </div>
 

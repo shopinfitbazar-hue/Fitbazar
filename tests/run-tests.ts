@@ -1,6 +1,8 @@
 import { allowsShopQr, bankReference, detectShopQrMime, isVendorPaymentQrUrl, normalizeShopQrPaymentReferences } from "../src/lib/shop-payment";
 import { buildSignedUploadParams, parseUploadPurpose } from "../src/lib/upload-policy";
 import assert from "node:assert/strict";
+import { createFitBazarApiClient } from "../packages/shared-api/src";
+import { normalizeTikTokUrl, vendorTikTokUrl } from "../src/lib/tiktok-url";
 import {
   buildBroadcastRecipientReport,
   escapeHtml,
@@ -39,10 +41,17 @@ import { getVendorAccessState } from "../src/lib/vendor-access";
 import { normalizeVendorAccessRequestInput } from "../src/lib/vendor-access-request";
 import { resolvePostLoginPath } from "../src/lib/auth-redirect";
 import { getPreviousNepalDayRange, parseNepalDateRange } from "../src/lib/report-period";
-import { buildAdminReportPdf } from "../src/lib/report-pdf";
+import { buildAdminReportPdf, buildOrderScopePdf } from "../src/lib/report-pdf";
 import { resolveCredentialMobileApp } from "../src/lib/mobile-app-role";
 import { isAdminOrderTransitionAllowed } from "../src/lib/order-transitions";
 import { formatPriceNpr as formatSharedPriceNpr, toQueryString } from "../packages/shared-utils/src";
+
+assert.equal(normalizeTikTokUrl("https://www.tiktok.com/@shop/video/123"), "https://www.tiktok.com/@shop/video/123");
+assert.equal(normalizeTikTokUrl("https://tiktok.com.example.com/video/123"), undefined);
+assert.equal(normalizeTikTokUrl("http://www.tiktok.com/@shop"), undefined);
+assert.equal(normalizeTikTokUrl(null), null);
+assert.equal(vendorTikTokUrl("@shop"), "https://www.tiktok.com/@shop");
+console.log("PASS TikTok product links require HTTPS and a TikTok host");
 
 function run(name: string, fn: () => void) {
   fn();
@@ -70,8 +79,9 @@ function restoreEnv(previous: Record<string, string | undefined>) {
 runCartStateTests(run);
 runMobileCartStateTests(run);
 
-run("admin order transitions only move forward and cancellation is blocked after delivery", () => {
-  assert.equal(isAdminOrderTransitionAllowed("PENDING", "RECEIVED"), true);
+run("admin cannot bypass vendor acceptance or cancel after delivery", () => {
+  assert.equal(isAdminOrderTransitionAllowed("PENDING", "RECEIVED"), false);
+  assert.equal(isAdminOrderTransitionAllowed("PENDING", "CANCELLED"), true);
   assert.equal(isAdminOrderTransitionAllowed("RECEIVED", "PACKED"), true);
   assert.equal(isAdminOrderTransitionAllowed("PACKED", "PENDING"), false);
   assert.equal(isAdminOrderTransitionAllowed("DELIVERED", "CANCELLED"), false);
@@ -544,4 +554,60 @@ run("shop QR checkout preview matches vendor order totals after coupon and shipp
   assert.equal(breakdown.reduce((sum, vendor) => sum + vendor.totalAmount, 0), 485);
 });
 
-console.log("All launch guardrail tests passed.");
+async function testInvoiceDownload() {
+  const headersSeen: Array<string | null> = [];
+  const client = createFitBazarApiClient({
+    baseUrl: "https://fitbazar.example",
+    getAccessToken: "expired-token",
+    refreshAccessToken: async () => "refreshed-token",
+    fetchImpl: async (url, options) => {
+      assert.equal(String(url), "https://fitbazar.example/api/orders/order%2F123/invoice");
+      const headers = new Headers(options?.headers);
+      assert.equal(headers.get("Accept"), "application/pdf");
+      headersSeen.push(headers.get("Authorization"));
+      return headersSeen.length === 1
+        ? new Response(null, { status: 401 })
+        : new Response("%PDF-1.4", { headers: { "Content-Type": "application/pdf" } });
+    },
+  });
+  assert.equal(Buffer.from(await client.downloadOrderInvoice("order/123")).toString(), "%PDF-1.4");
+  assert.deepEqual(headersSeen, ["Bearer expired-token", "Bearer refreshed-token"]);
+
+  const notPdf = createFitBazarApiClient({
+    baseUrl: "https://fitbazar.example",
+    fetchImpl: async () => new Response("<html>Login</html>", { headers: { "Content-Type": "text/html" } }),
+  });
+  await assert.rejects(notPdf.downloadOrderInvoice("order-123"), /not a PDF/);
+}
+
+void testInvoiceDownload().then(
+  () => console.log("PASS invoice download refreshes authentication and rejects non-PDF responses"),
+  (error: unknown) => { console.error(error); process.exitCode = 1; },
+);
+
+async function testScopedReportPdf() {
+  const range = parseNepalDateRange("2026-12-06", "2026-12-06");
+  assert.ok(range);
+  const orders = Array.from({ length: 25 }, (_, index) => ({
+    orderNumber: `FB-${index + 1}`,
+    createdAt: range.periodStart,
+    status: index === 0 ? "PENDING" : "DELIVERED",
+    paymentMethod: "COD",
+    paymentStatus: index === 0 ? "PENDING" : "PAID",
+    totalAmount: 125.5,
+    vendor: { shopName: "Test Shop" },
+    invoice: index === 0 ? null : { invoiceNumber: `INV-${index + 1}`, emailStatus: "SENT" },
+  }));
+  const [empty, multiple] = await Promise.all([
+    buildOrderScopePdf("Empty shop report", range, []),
+    buildOrderScopePdf("Multi-page shop report", range, orders),
+  ]);
+  assert.equal(empty.subarray(0, 5).toString(), "%PDF-");
+  assert.equal(multiple.subarray(0, 5).toString(), "%PDF-");
+  assert.ok((multiple.toString("latin1").match(/\/Type \/Page\b/g) ?? []).length > 1);
+}
+
+void testScopedReportPdf().then(
+  () => console.log("PASS scoped order report renders empty and multi-page PDFs"),
+  (error: unknown) => { console.error(error); process.exitCode = 1; },
+);

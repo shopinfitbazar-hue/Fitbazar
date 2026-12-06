@@ -37,6 +37,7 @@ export async function GET(request: Request) {
       prisma.order.findMany({
         where,
         include: {
+          invoice: { select: { invoiceNumber: true } },
           customer: {
             select: {
               id: true,

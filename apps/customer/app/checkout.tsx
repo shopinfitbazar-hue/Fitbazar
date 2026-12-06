@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Image, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import * as Location from "expo-location";
 import { router } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import Ionicons from "@expo/vector-icons/Ionicons";
@@ -7,6 +8,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CheckoutPayloadDto, OrderDto, SupportedPaymentMethod } from "@fitbazar/shared-types";
 import { api } from "@/api/client";
 import { CartSavingsNudge } from "@/components/CartSavingsNudge";
+import { AddressPlaceSearch } from "@/components/AddressPlaceSearch";
+import { DeliveryPinPicker } from "@/components/DeliveryPinPicker";
 import { EmptyState } from "@/components/EmptyState";
 import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
@@ -17,7 +20,7 @@ import { colors, radius, spacing } from "@/styles/theme";
 import { money } from "@/utils/format";
 import type { MobileCartData } from "@/utils/cart";
 
-const initialAddress = { name: "", phone: "", line1: "", zone: "Kathmandu", district: "Kathmandu", pincode: "44600", email: "" };
+const initialAddress = { label: "HOME", name: "", phone: "", line1: "", additionalDetails: "", deliveryInstructions: "", latitude: null as number | null, longitude: null as number | null, zone: "Kathmandu", district: "Kathmandu", pincode: "", email: "" };
 const paymentOptions: Array<{ value: SupportedPaymentMethod; label: string; icon: keyof typeof Ionicons.glyphMap }> = [
   { value: "COD", label: "Cash on Delivery", icon: "cash-outline" },
   { value: "SHOP_QR", label: "Pay shop by QR", icon: "qr-code-outline" },
@@ -35,10 +38,12 @@ export default function CheckoutScreen() {
   const queryClient = useQueryClient();
   const showFeedback = useFeedback();
   const [address, setAddress] = useState(initialAddress);
+  const [addressSelection, setAddressSelection] = useState<string | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<{ code: string; discountAmount: number } | null>(null);
   const [paymentReferences, setPaymentReferences] = useState<Record<string, string>>({});
   const [selectedPayment, setSelectedPayment] = useState<SupportedPaymentMethod>("COD");
+  const [locating, setLocating] = useState(false);
   const cart = useQuery({
     queryKey: ["mobile-cart"],
     queryFn: () => api.mobileCart(),
@@ -92,8 +97,64 @@ export default function CheckoutScreen() {
   }, [user]);
   useEffect(() => {
     const saved = addresses.data?.addresses.find((item) => item.isDefault) || addresses.data?.addresses[0];
-    if (saved) setAddress((current) => ({ ...current, name: saved.name, phone: saved.phone, line1: saved.line1, zone: saved.zone, district: saved.district }));
-  }, [addresses.data]);
+    if (!saved || addressSelection !== null) return;
+    setAddressSelection(saved.id || "");
+    setAddress((current) => ({
+      ...current,
+      label: saved.label || "HOME",
+      name: saved.name,
+      phone: saved.phone,
+      line1: saved.line1,
+      additionalDetails: saved.additionalDetails || "",
+      deliveryInstructions: saved.deliveryInstructions || "",
+      latitude: saved.latitude ?? null,
+      longitude: saved.longitude ?? null,
+      zone: saved.zone,
+      district: saved.district,
+      pincode: saved.pincode || "",
+    }));
+  }, [addresses.data, addressSelection]);
+
+  async function useCurrentLocation() {
+    setAddressSelection("");
+    setLocating(true);
+    try {
+      const permission = await Location.requestForegroundPermissionsAsync();
+      if (permission.status !== "granted") throw new Error("Location permission was not granted. You can search or enter the address manually.");
+      const position = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
+      const latitude = position.coords.latitude;
+      const longitude = position.coords.longitude;
+      setAddress((current) => ({ ...current, latitude, longitude }));
+      const result = await api.reverseGeocodeAddress(latitude, longitude);
+      setAddress((current) => ({ ...current, line1: result.formattedAddress || current.line1, district: result.district || current.district, zone: result.zone || current.zone, pincode: result.pincode || current.pincode, latitude, longitude }));
+    } catch (error) {
+      showFeedback(error instanceof Error ? error.message : "Could not read your location. Enter the address manually.", "info");
+    } finally { setLocating(false); }
+  }
+
+  function selectAddress(saved: NonNullable<typeof addresses.data>["addresses"][number]) {
+    setAddressSelection(saved.id || "");
+    setAddress((current) => ({
+      ...current,
+      label: saved.label || "HOME",
+      name: saved.name,
+      phone: saved.phone,
+      line1: saved.line1,
+      additionalDetails: saved.additionalDetails || "",
+      deliveryInstructions: saved.deliveryInstructions || "",
+      latitude: saved.latitude ?? null,
+      longitude: saved.longitude ?? null,
+      zone: saved.zone,
+      district: saved.district,
+      pincode: saved.pincode || "",
+      email: current.email,
+    }));
+  }
+
+  function editAddress(fields: Partial<typeof initialAddress>) {
+    setAddressSelection("");
+    setAddress((current) => ({ ...current, ...fields }));
+  }
 
   const applyCoupon = useMutation({
     mutationFn: () => api.validateCoupon(couponCode.trim().toUpperCase(), subtotal),
@@ -186,7 +247,12 @@ export default function CheckoutScreen() {
       <Text style={styles.title}>Checkout</Text>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Shipping Address</Text>
-        {(["name", "phone", "line1", "district", "zone", "pincode"] as const).map((field) => field === "phone" ? <PhoneNumberInput key={field} value={address.phone} onChange={(phone) => setAddress((current) => ({ ...current, phone }))} /> : <TextInput key={field} onChangeText={(value) => setAddress((current) => ({ ...current, [field]: value }))} placeholder={field === "line1" ? "Street address" : field[0].toUpperCase() + field.slice(1)} placeholderTextColor={colors.inkMuted} style={styles.input} value={address[field]} />)}
+        {addresses.data?.addresses.length ? <View style={styles.savedAddressList}><Text style={styles.savedAddressLabel}>Choose saved</Text><View style={styles.savedAddressRow}>{addresses.data.addresses.map((saved) => <Pressable accessibilityRole="radio" accessibilityState={{ checked: addressSelection === saved.id }} key={saved.id} disabled={locating} onPress={() => selectAddress(saved)} style={[styles.savedAddressOption, addressSelection === saved.id && styles.savedAddressSelected]}><Text style={styles.savedAddressTitle}>{saved.label === "WORK" ? "Work" : saved.label === "OTHER" ? "Other" : "Home"}</Text><Text numberOfLines={1} style={styles.savedAddressMeta}>{saved.line1}</Text></Pressable>)}</View></View> : null}
+        <Pressable accessibilityRole="button" disabled={locating} onPress={() => editAddress({ ...initialAddress, name: user.name || "", phone: user.phone || "", email: user.email })} style={styles.locationAction}><Text style={styles.link}>Add new address</Text></Pressable>
+        <AddressPlaceSearch value={address.line1} onSelect={(place) => editAddress({ line1: place.line1, district: place.district || address.district, zone: place.zone || address.zone, pincode: place.pincode || address.pincode, latitude: place.latitude, longitude: place.longitude })}/>
+        <Pressable accessibilityRole="button" disabled={locating} onPress={() => void useCurrentLocation()} style={styles.locationAction}><Text style={styles.link}>{locating ? "Locating…" : "Use current location"}</Text></Pressable>
+        <DeliveryPinPicker latitude={address.latitude} longitude={address.longitude} disabled={locating} onConfirm={editAddress} />
+        {(["name", "phone", "line1", "additionalDetails", "district", "zone", "pincode", "deliveryInstructions"] as const).map((field) => field === "phone" ? <PhoneNumberInput key={field} value={address.phone} onChange={(phone) => editAddress({ phone })} /> : <TextInput key={field} maxLength={field === "deliveryInstructions" ? 500 : undefined} multiline={field === "deliveryInstructions"} onChangeText={(value) => editAddress({ [field]: value })} placeholder={field === "line1" ? "Street address" : field === "additionalDetails" ? "Building, floor or landmark" : field === "deliveryInstructions" ? "Delivery instructions (optional)" : field[0].toUpperCase() + field.slice(1)} placeholderTextColor={colors.inkMuted} style={[styles.input, field === "deliveryInstructions" && styles.multiline]} value={address[field]} />)}
       </View>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Shipping Method</Text>
@@ -243,7 +309,8 @@ const styles = StyleSheet.create({
   title: { color: colors.ink, fontSize: 23, fontWeight: "900" },
   section: { gap: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.line, paddingBottom: spacing.lg },
   sectionTitle: { color: colors.ink, fontSize: 16, fontWeight: "900" },
-  input: { minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.surface, color: colors.ink, paddingHorizontal: spacing.md },
+  savedAddressList: { gap: spacing.xs }, savedAddressLabel: { color: colors.inkMuted, fontSize: 11, fontWeight: "800" }, savedAddressRow: { gap: spacing.xs }, savedAddressOption: { gap: 3, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, padding: spacing.sm }, savedAddressSelected: { borderColor: colors.goldDark, backgroundColor: colors.mist }, savedAddressTitle: { color: colors.ink, fontSize: 12, fontWeight: "900" }, savedAddressMeta: { color: colors.inkMuted, fontSize: 11 },
+  input: { minHeight: 44, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.surface, color: colors.ink, paddingHorizontal: spacing.md }, multiline: { minHeight: 62, paddingTop: 10, textAlignVertical: "top" }, locationAction: { minHeight: 36, justifyContent: "center" }, link: { color: colors.goldDark, fontSize: 12, fontWeight: "900" },
   optionRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: spacing.sm },
   paymentRow: { minHeight: 48, flexDirection: "row", alignItems: "center", gap: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.line },
   paymentDisabled: { opacity: 0.5 },

@@ -57,6 +57,9 @@ export default function AdminReportsClient() {
   const [notice, setNotice] = useState("");
   const [auditError, setAuditError] = useState("");
   const [archiveQuery, setArchiveQuery] = useState("");
+  const [shop, setShop] = useState("");
+  const [orderNumber, setOrderNumber] = useState("");
+  const [exporting, setExporting] = useState(false);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -108,6 +111,31 @@ export default function AdminReportsClient() {
     }
   }
 
+  async function exportOrders(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setExporting(true);
+    setNotice("");
+    try {
+      const params = new URLSearchParams({ startDate, endDate, shop: shop.trim(), order: orderNumber.trim() });
+      const response = await fetch(`/api/admin/reports/orders?${params}`, { cache: "no-store" });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.error || "Report download failed.");
+      }
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = response.headers.get("Content-Disposition")?.match(/filename="([^"]+)"/)?.[1] || "fit-bazar-orders.pdf";
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      setNotice("Order report downloaded.");
+    } catch (error) {
+      setNotice(error instanceof Error ? error.message : "Report download failed.");
+    } finally {
+      setExporting(false);
+    }
+  }
+
   return (
     <main className="min-h-screen bg-page">
       <header className="flex items-center justify-between border-b bg-card px-4 py-3"><strong>Fit Bazar · Admin</strong><a className="btn-ghost" href="/admin">Admin control center</a></header>
@@ -131,6 +159,16 @@ export default function AdminReportsClient() {
             </div>
             <p className="mt-3 text-xs text-text-muted">All report periods use Asia/Kathmandu dates. Sales only count delivered orders with verified payment; unavailable metrics are labeled.</p>
           </section>
+
+          <form onSubmit={(event) => void exportOrders(event)} className="rounded-[8px] border border-border-light bg-card p-4 sm:p-5">
+            <h2 className="font-semibold text-text-primary">Filtered order export</h2>
+            <p className="mt-1 text-sm text-text-secondary">{startDate} through {endDate} · Nepal time</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <label className="grid gap-1 text-sm text-text-secondary">Shop slug<input value={shop} maxLength={120} onChange={(event) => setShop(event.target.value)} /></label>
+              <label className="grid gap-1 text-sm text-text-secondary">Order number<input value={orderNumber} maxLength={120} onChange={(event) => setOrderNumber(event.target.value)} /></label>
+              <button disabled={exporting || (!shop.trim() && !orderNumber.trim())} className="btn-ghost inline-flex min-h-11 items-center justify-center gap-2 self-end disabled:opacity-60"><Download size={16} />{exporting ? "Exporting..." : "Download PDF"}</button>
+            </div>
+          </form>
 
           <section aria-labelledby="report-archive-title">
             <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2"><h2 id="report-archive-title" className="font-semibold text-text-primary">Stored reports</h2><span className="text-xs text-text-muted">{filteredReports.length} of {reports.length} recent</span></div>

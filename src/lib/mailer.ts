@@ -6,6 +6,8 @@ type MailPayload = {
   html: string;
   text?: string;
   from?: string;
+  attachments?: Array<{ filename: string; content: Buffer; content_type: string }>;
+  idempotencyKey?: string;
 };
 
 let resendClient: Resend | null = null;
@@ -49,7 +51,8 @@ export async function sendMail(payload: MailPayload) {
       subject: payload.subject,
       html: payload.html,
       text: payload.text,
-    });
+      attachments: payload.attachments,
+    }, payload.idempotencyKey ? { idempotencyKey: payload.idempotencyKey } : undefined);
 
     if (error) {
       console.error("[mailer] Resend send error:", error);

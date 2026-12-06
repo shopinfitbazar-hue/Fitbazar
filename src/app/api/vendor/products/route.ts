@@ -6,6 +6,7 @@ import { buildPaginationMeta, getPagination } from "@/lib/pagination";
 import { prisma } from "@/lib/prisma";
 import { requireVendorRequest } from "@/lib/server-auth";
 import { slugify } from "@/lib/slug";
+import { normalizeTikTokUrl } from "@/lib/tiktok-url";
 
 export const dynamic = "force-dynamic";
 
@@ -89,6 +90,7 @@ export async function POST(request: Request) {
     const body = (await request.json()) as {
       name?: string;
       description?: string;
+      tiktokUrl?: string | null;
       category?: string;
       price?: number;
       compareAtPrice?: number;
@@ -117,6 +119,11 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "A vendor-written product description is required." }, { status: 400 });
     }
 
+    const tiktokUrl = normalizeTikTokUrl(body.tiktokUrl);
+    if (body.tiktokUrl !== undefined && tiktokUrl === undefined) {
+      return NextResponse.json({ error: "Enter a valid HTTPS TikTok product URL." }, { status: 400 });
+    }
+
     if (!Array.isArray(body.images) || !body.images.length || body.images.some((image) => typeof image !== "string" || !image.startsWith("https://"))) {
       return NextResponse.json({ error: "At least one product image is required." }, { status: 400 });
     }
@@ -124,14 +131,17 @@ export async function POST(request: Request) {
     const compareAtPriceValue = Number(body.compareAtPrice);
     const compareAtPrice = Number.isFinite(compareAtPriceValue) && compareAtPriceValue > price ? compareAtPriceValue : null;
     const discountPct = compareAtPrice ? Math.round(((compareAtPrice - body.price) / compareAtPrice) * 100) : 0;
-    const slug = await buildUniqueSlug(body.name);
-    const product = await prisma.product.create({
+    const { name, category, images } = body;
+    const slug = await buildUniqueSlug(name);
+    const product = await prisma.$transaction(async (tx) => {
+      const created = await tx.product.create({
       data: {
         vendorId: vendor.id,
-        name: body.name.trim(),
+        name: name.trim(),
         slug,
         description: body.description?.trim() || "",
-        category: body.category.trim(),
+        tiktokUrl: tiktokUrl ?? null,
+        category: category.trim(),
         price,
         compareAtPrice,
         discountPct,
@@ -139,12 +149,21 @@ export async function POST(request: Request) {
         sizes: Array.isArray(body.sizes) ? body.sizes.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [],
         colors: Array.isArray(body.colors) ? body.colors.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [],
         tags: Array.isArray(body.tags) ? body.tags.filter((value): value is string => typeof value === "string" && Boolean(value.trim())) : [],
-        images: body.images.filter((value): value is string => typeof value === "string" && Boolean(value.trim())),
+        images: images.filter((value): value is string => typeof value === "string" && Boolean(value.trim())),
         isFestivalSale: Boolean(body.isFestivalSale),
         isYearRoundSale: Boolean(body.isYearRoundSale),
         isActive: false,
         status: "DRAFT",
       },
+      });
+      await tx.adminActionLog.create({ data: {
+        actorUserId: auth.session.user.id,
+        action: "VENDOR_PRODUCT_SUBMITTED",
+        entityType: "PRODUCT",
+        entityId: created.id,
+        details: { vendorId: vendor.id, status: created.status },
+      } });
+      return created;
     });
 
     const admins = await prisma.user.findMany({

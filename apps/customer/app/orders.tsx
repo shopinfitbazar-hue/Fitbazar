@@ -10,6 +10,7 @@ import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
 import { useAuthStore } from "@/state/auth";
+import { shareOrderInvoice } from "@/services/invoices";
 import { colors, radius, spacing } from "@/styles/theme";
 import { money, shortDate } from "@/utils/format";
 
@@ -83,15 +84,22 @@ export default function OrdersScreen() {
   const [filter, setFilter] = useState<OrderFilter>("ACTIVE");
   const [isRefreshing, setIsRefreshing] = useState(false);
   const orders = useQuery({
-    queryKey: ["mobile-orders"],
+    queryKey: ["mobile-orders", user?.id],
     queryFn: () => api.mobileOrders({ pageSize: 50 }),
     enabled: Boolean(user),
     refetchInterval: 30_000,
   });
   const emailBill = useMutation({
     mutationFn: (orderId: string) => api.emailMobileOrderBill(orderId),
-    onSuccess: (response) => showFeedback(response.message, "success"),
+    onSuccess: (response) => showFeedback(response.alreadySent ? "Your invoice has already been emailed." : "Invoice sent to your email.", "success"),
     onError: (error) => showFeedback(error instanceof Error ? error.message : "Invoice is unavailable.", "error"),
+  });
+  const download = useMutation({
+    mutationFn: (order: OrderDto) => {
+      if (!order.invoice) throw new Error("An invoice has not been issued.");
+      return shareOrderInvoice(order.id, order.invoice.invoiceNumber);
+    },
+    onError: (error) => showFeedback(error.message, "error"),
   });
   const filteredOrders = useMemo(() => (orders.data?.orders ?? []).filter((order) => matchesFilter(order, filter)), [filter, orders.data]);
 
@@ -129,7 +137,7 @@ export default function OrdersScreen() {
             <View key={order.id} style={styles.card}>
               <View style={styles.row}>
                 <Text style={styles.number}>{order.orderNumber}</Text>
-                <Text style={[styles.status, order.status === "CANCELLED" && styles.cancelled]}>{order.status.replaceAll("_", " ")}</Text>
+                <Text style={[styles.status, order.status === "CANCELLED" && styles.cancelled]}>{order.status === "PENDING" ? "Pending vendor approval" : order.status === "RECEIVED" ? "Order confirmed" : order.status.replaceAll("_", " ")}</Text>
               </View>
               <Text style={styles.vendor}>{order.vendor?.shopName || "FitBazar vendor"}</Text>
               <OrderTimeline order={order} />
@@ -139,10 +147,14 @@ export default function OrdersScreen() {
                 <Text style={styles.amount}>{money(order.totalAmount)}</Text>
               </View>
               <View style={styles.actions}>
-                <Pressable accessibilityRole="button" disabled={emailBill.isPending} onPress={() => emailBill.mutate(order.id)} style={styles.actionButton}>
+                {order.invoice && <Pressable accessibilityRole="button" disabled={download.isPending} onPress={() => download.mutate(order)} style={styles.actionButton}>
+                  <Ionicons name="download-outline" size={17} color={colors.ink} />
+                  <Text style={styles.actionText}>{download.isPending && download.variables?.id === order.id ? "Preparing PDF..." : "Save invoice PDF"}</Text>
+                </Pressable>}
+                {order.invoice && <Pressable accessibilityRole="button" disabled={emailBill.isPending} onPress={() => emailBill.mutate(order.id)} style={styles.actionButton}>
                   <Ionicons name="document-text-outline" size={17} color={colors.ink} />
                   <Text style={styles.actionText}>Email invoice</Text>
-                </Pressable>
+                </Pressable>}
                 <Pressable accessibilityRole="button" onPress={() => router.push({ pathname: "/support", params: { orderNumber: order.orderNumber } })} style={styles.actionButton}>
                   <Ionicons name="help-circle-outline" size={17} color={colors.ink} />
                   <Text style={styles.actionText}>{order.status === "DELIVERED" ? "Return / help" : "Get help"}</Text>
@@ -170,7 +182,7 @@ const styles = StyleSheet.create({
   card: { gap: spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.surface, padding: spacing.lg },
   row: { minHeight: 24, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
   number: { flex: 1, color: colors.ink, fontWeight: "900" },
-  status: { color: colors.success, fontSize: 11, fontWeight: "900" },
+  status: { flexShrink: 1, color: colors.success, fontSize: 11, fontWeight: "900", textAlign: "right" },
   cancelled: { color: colors.danger, fontSize: 12, fontWeight: "800" },
   reviewNotice: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 7, borderRadius: radius.sm, backgroundColor: colors.mist, padding: spacing.sm },
   reviewText: { flex: 1, color: colors.inkMuted, fontSize: 11, lineHeight: 16 },

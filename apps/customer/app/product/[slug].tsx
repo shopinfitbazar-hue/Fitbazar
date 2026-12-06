@@ -51,6 +51,8 @@ export default function ProductDetailsScreen() {
   });
 
   const product = detail.data?.product;
+  const tiktokHandle = product?.vendor?.tiktok?.trim().replace(/^@/, "") || "";
+  const tiktokUrl = product?.tiktokUrl || (/^[a-zA-Z0-9._]{2,24}$/.test(tiktokHandle) ? `https://www.tiktok.com/@${tiktokHandle}` : null);
   const galleryImages = product?.images?.filter(Boolean) ?? [];
   const image = galleryImages[activeImageIndex] || galleryImages[0];
   const isOutOfStock = product?.stock !== undefined && product.stock <= 0;
@@ -262,9 +264,9 @@ export default function ProductDetailsScreen() {
 
       <View style={styles.content}>
         <Text style={styles.vendor}>{product.vendor?.shopName || "FitBazar"}</Text>
-        {product.vendor?.whatsapp || product.vendor?.tiktok ? <View style={styles.vendorLinks}>
-          {product.vendor.whatsapp ? <Pressable accessibilityRole="link" accessibilityLabel={`Ask the shop about ${product.name} on WhatsApp`} onPress={() => void Linking.openURL(`https://wa.me/${product.vendor?.whatsapp?.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(`Hello, is ${product.name} available? ${API_PRODUCT_URL(product.slug)}`)}`).catch(() => showFeedback("Could not open WhatsApp.", "error"))} style={styles.vendorLink}><Ionicons name="logo-whatsapp" size={16} color={colors.success}/><Text style={styles.vendorLinkText}>WhatsApp shop</Text></Pressable> : null}
-          {product.vendor.tiktok ? <Pressable accessibilityRole="link" accessibilityLabel={`Visit the shop on TikTok`} onPress={() => void Linking.openURL(`https://www.tiktok.com/@${encodeURIComponent(product.vendor?.tiktok?.replace(/^@/, "") || "")}`).catch(() => showFeedback("Could not open TikTok.", "error"))} style={styles.vendorLink}><Ionicons name="logo-tiktok" size={16} color={colors.ink}/><Text style={styles.vendorLinkText}>TikTok</Text></Pressable> : null}
+        {product.vendor?.whatsapp || tiktokUrl ? <View style={styles.vendorLinks}>
+          {product.vendor?.whatsapp ? <Pressable accessibilityRole="link" accessibilityLabel={`Ask the shop about ${product.name} on WhatsApp`} onPress={() => void Linking.openURL(`https://wa.me/${product.vendor?.whatsapp?.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(`Hello, is ${product.name} available? ${API_PRODUCT_URL(product.slug)}`)}`).catch(() => showFeedback("Could not open WhatsApp.", "error"))} style={styles.vendorLink}><Ionicons name="logo-whatsapp" size={16} color={colors.success}/><Text style={styles.vendorLinkText}>WhatsApp shop</Text></Pressable> : null}
+          {tiktokUrl ? <Pressable accessibilityRole="link" accessibilityLabel="Open TikTok" onPress={() => void Linking.openURL(tiktokUrl).catch(() => showFeedback("Could not open TikTok.", "error"))} style={styles.vendorLink}><Ionicons name="logo-tiktok" size={16} color={colors.ink}/><Text style={styles.vendorLinkText}>TikTok</Text></Pressable> : null}
         </View> : null}
         <Text style={styles.title}>{product.name}</Text>
         <View style={styles.metaRow}>

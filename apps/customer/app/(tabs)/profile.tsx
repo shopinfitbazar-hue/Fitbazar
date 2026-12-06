@@ -17,6 +17,7 @@ const menuItems: Array<{ label: string; path?: string; webPath?: string; icon: I
   { label: "Notifications", path: "/notifications", icon: "notifications-outline" },
   { label: "Personal Details", path: "/account", icon: "person-outline" },
   { label: "Saved Addresses", path: "/addresses", icon: "location-outline" },
+  { label: "Become a Vendor", path: "/vendor-access", icon: "storefront-outline" },
   { label: "Coupons", path: "/coupons", icon: "ticket-outline" },
   { label: "Referrals", path: "/referrals", icon: "gift-outline" },
   { label: "Customer Support", path: "/support", icon: "chatbubble-ellipses-outline" },

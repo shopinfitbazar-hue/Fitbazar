@@ -80,7 +80,7 @@ export class FitBazarApiClient {
     this.fetchImpl = options.fetchImpl ?? fetch;
   }
 
-  async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  private async fetchResponse(path: string, options: RequestOptions = {}) {
     const token = options.accessToken ?? (await resolveAccessToken(this.getAccessToken));
     const headers = new Headers(options.headers);
 
@@ -97,7 +97,6 @@ export class FitBazarApiClient {
       headers,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
     });
-    let payload = await response.json().catch(() => null);
 
     if (
       response.status === 401 &&
@@ -114,15 +113,38 @@ export class FitBazarApiClient {
           headers,
           body: options.body === undefined ? undefined : JSON.stringify(options.body),
         });
-        payload = await response.json().catch(() => null);
       }
     }
 
     if (!response.ok) {
-      throw new FitBazarApiError(readErrorMessage(payload, "Request failed"), response.status, payload);
+      const error = await response.json().catch(() => null);
+      throw new FitBazarApiError(readErrorMessage(error, "Request failed"), response.status, error);
     }
 
-    return payload as T;
+    return response;
+  }
+
+  async request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const response = await this.fetchResponse(path, options);
+    return (await response.json().catch(() => null)) as T;
+  }
+
+  async downloadOrderInvoice(orderId: string) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 20_000);
+    try {
+      const response = await this.fetchResponse(`/api/orders/${encodeURIComponent(orderId)}/invoice`, {
+        headers: { Accept: "application/pdf" },
+        redirect: "error",
+        signal: controller.signal,
+      });
+      if (!/^application\/pdf(?:;|$)/i.test(response.headers.get("Content-Type") ?? "")) {
+        throw new Error("The invoice response was not a PDF.");
+      }
+      return new Uint8Array(await response.arrayBuffer());
+    } finally {
+      clearTimeout(timeout);
+    }
   }
 
   get<T>(path: string, options?: RequestOptions) {
@@ -208,7 +230,7 @@ export class FitBazarApiClient {
   }
 
   emailMobileOrderBill(orderId: string) {
-    return this.post<{ success: true; message: string }>(`/api/orders/${encodeURIComponent(orderId)}/email-bill`);
+    return this.post<{ success: true; alreadySent: boolean; invoiceNumber: string }>(`/api/orders/${encodeURIComponent(orderId)}/email-bill`);
   }
 
   mobileCheckout(input: CheckoutPayloadDto) {
@@ -249,6 +271,18 @@ export class FitBazarApiClient {
 
   deleteMobileAddress(id: string) {
     return this.delete<{ success: true }>(`/api/mobile/v1/customer/addresses/${encodeURIComponent(id)}`);
+  }
+
+  searchAddressPlaces(input: string, sessionToken: string) {
+    return this.get<{ suggestions: import("@fitbazar/shared-types").AddressPlaceSuggestionDto[] }>(`/api/maps/places${toQueryString({ input, sessionToken })}`);
+  }
+
+  getAddressPlace(placeId: string) {
+    return this.get<{ place: { formattedAddress?: string; location?: { latitude?: number; longitude?: number } } }>(`/api/maps/places${toQueryString({ placeId })}`);
+  }
+
+  reverseGeocodeAddress(latitude: number, longitude: number) {
+    return this.get<import("@fitbazar/shared-types").ResolvedAddressPlaceDto>(`/api/maps/reverse-geocode${toQueryString({ latitude, longitude })}`);
   }
 
   mobileSupport() {

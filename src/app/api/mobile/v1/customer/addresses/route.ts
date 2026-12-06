@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requireMobileCustomer } from "@/lib/mobile-api-auth";
 import { MobileAuthError } from "@/lib/mobile-auth";
 import { prisma } from "@/lib/prisma";
+import { hasRequiredAddressFields, sanitizeAddressInput } from "@/lib/address-input";
 
 export const dynamic = "force-dynamic";
 
@@ -22,26 +23,17 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   try {
     const auth = await requireMobileCustomer(request);
-    const body = await request.json().catch(() => ({}));
-    const fields = [body.name, body.phone, body.line1, body.zone, body.district];
-    if (fields.some((value) => typeof value !== "string" || !value.trim())) {
-      return NextResponse.json({ error: "Complete all required address fields." }, { status: 400 });
-    }
+    const parsed = sanitizeAddressInput(await request.json().catch(() => null));
+    const addressInput = parsed.value;
+    if (!addressInput) return NextResponse.json({ error: parsed.error }, { status: 400 });
+    if (!hasRequiredAddressFields(addressInput)) return NextResponse.json({ error: "Complete all required address fields." }, { status: 400 });
 
     const address = await prisma.$transaction(async (tx) => {
       const existingCount = await tx.address.count({ where: { userId: auth.user.id } });
-      const isDefault = Boolean(body.isDefault) || existingCount === 0;
+      const isDefault = addressInput.isDefault === true || existingCount === 0;
       if (isDefault) await tx.address.updateMany({ where: { userId: auth.user.id }, data: { isDefault: false } });
       return tx.address.create({
-        data: {
-          userId: auth.user.id,
-          name: body.name.trim().slice(0, 120),
-          phone: body.phone.trim().slice(0, 30),
-          line1: body.line1.trim().slice(0, 240),
-          zone: body.zone.trim().slice(0, 80),
-          district: body.district.trim().slice(0, 80),
-          isDefault,
-        },
+        data: { ...addressInput, userId: auth.user.id, label: addressInput.label || "HOME", isDefault },
       });
     });
     return NextResponse.json({ address }, { status: 201 });

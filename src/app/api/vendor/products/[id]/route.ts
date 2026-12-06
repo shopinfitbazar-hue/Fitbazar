@@ -7,6 +7,7 @@ import { removeOrDiscontinueProduct } from "@/lib/product-deletion";
 import { requireVendorRequest } from "@/lib/server-auth";
 import { slugify } from "@/lib/slug";
 import { revalidateStorefrontCache } from "@/lib/storefront-cache";
+import { normalizeTikTokUrl } from "@/lib/tiktok-url";
 
 export const dynamic = "force-dynamic";
 
@@ -42,6 +43,7 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
     const body = (await request.json()) as {
       name?: string;
       description?: string;
+      tiktokUrl?: string | null;
       category?: string;
       price?: number;
       compareAtPrice?: number;
@@ -74,6 +76,11 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "A vendor-written product description is required." }, { status: 400 });
     }
 
+    const tiktokUrl = normalizeTikTokUrl(body.tiktokUrl);
+    if (body.tiktokUrl !== undefined && tiktokUrl === undefined) {
+      return NextResponse.json({ error: "Enter a valid HTTPS TikTok product URL." }, { status: 400 });
+    }
+
     if (body.images !== undefined && (!Array.isArray(body.images) || !body.images.length || body.images.some((image) => typeof image !== "string" || !image.startsWith("https://")))) {
       return NextResponse.json({ error: "At least one product image is required." }, { status: 400 });
     }
@@ -97,11 +104,14 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         ? Math.round(((compareAtPrice - price) / compareAtPrice) * 100)
         : undefined;
 
-    const product = await prisma.product.update({
-      where: { id },
+    const slug = body.name !== undefined ? await buildUniqueSlug(body.name, id) : undefined;
+    const product = await prisma.$transaction(async (tx) => {
+      const updated = await tx.product.update({
+      where: { id, vendorId: vendor.id, archivedAt: null },
       data: {
-        ...(body.name !== undefined ? { name: body.name.trim(), slug: await buildUniqueSlug(body.name, id) } : {}),
+        ...(body.name !== undefined ? { name: body.name.trim(), slug } : {}),
         ...(body.description !== undefined ? { description: body.description.trim() } : {}),
+        ...(body.tiktokUrl !== undefined ? { tiktokUrl: tiktokUrl ?? null } : {}),
         ...(body.category !== undefined ? { category: body.category.trim() } : {}),
         ...(price !== undefined ? { price } : {}),
         ...(compareAtPrice !== undefined ? { compareAtPrice } : {}),
@@ -116,6 +126,15 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
         status: "DRAFT",
         isActive: false,
       },
+      });
+      await tx.adminActionLog.create({ data: {
+        actorUserId: auth.session.user.id,
+        action: "VENDOR_PRODUCT_UPDATE_SUBMITTED",
+        entityType: "PRODUCT",
+        entityId: updated.id,
+        details: { vendorId: vendor.id, previousStatus: existing.status, status: updated.status },
+      } });
+      return updated;
     });
 
     if (existing.status === "ACTIVE" || existing.isActive) {

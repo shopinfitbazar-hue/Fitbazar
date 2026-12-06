@@ -22,6 +22,7 @@ type VendorProduct = {
   images: string[];
   category: string;
   description: string | null;
+  tiktokUrl?: string | null;
   sizes: string[];
   colors: string[];
 };
@@ -30,6 +31,7 @@ type ProductForm = {
   name: string;
   category: string;
   description: string;
+  tiktokUrl: string;
   price: string;
   compareAtPrice: string;
   stock: string;
@@ -38,7 +40,7 @@ type ProductForm = {
   images: string[];
 };
 
-const emptyForm: ProductForm = { id: "", name: "", category: "", description: "", price: "", compareAtPrice: "", stock: "0", sizes: "", colors: "", images: [] };
+const emptyForm: ProductForm = { id: "", name: "", category: "", description: "", tiktokUrl: "", price: "", compareAtPrice: "", stock: "0", sizes: "", colors: "", images: [] };
 
 export default function VendorProductsScreen() {
   const hasVendorAccess = useVendorGuard();
@@ -58,6 +60,7 @@ export default function VendorProductsScreen() {
         name: value.name.trim(),
         category: value.category.trim(),
         description: value.description.trim(),
+        tiktokUrl: value.tiktokUrl.trim() || null,
         price: Number(value.price),
         compareAtPrice: value.compareAtPrice ? Number(value.compareAtPrice) : undefined,
         stock: Number(value.stock),
@@ -126,6 +129,7 @@ export default function VendorProductsScreen() {
       <Field label="Product name" value={form.name} onChangeText={(name) => setForm({ ...form, name })}/>
       <Field label="Category" value={form.category} onChangeText={(category) => setForm({ ...form, category })}/>
       <Field label="Description" value={form.description} multiline onChangeText={(description) => setForm({ ...form, description })}/>
+      <Field label="TikTok product video URL (optional)" value={form.tiktokUrl} onChangeText={(tiktokUrl) => setForm({ ...form, tiktokUrl })}/>
       <View style={styles.twoFields}><Field label="Price (NPR)" value={form.price} keyboardType="decimal-pad" onChangeText={(price) => setForm({ ...form, price })}/><Field label="Compare at (optional)" value={form.compareAtPrice} keyboardType="decimal-pad" onChangeText={(compareAtPrice) => setForm({ ...form, compareAtPrice })}/></View>
       <View style={styles.twoFields}><Field label="Stock" value={form.stock} keyboardType="number-pad" onChangeText={(stock) => setForm({ ...form, stock })}/><Field label="Sizes (comma separated)" value={form.sizes} onChangeText={(sizes) => setForm({ ...form, sizes })}/></View>
       <Field label="Colors (comma separated)" value={form.colors} onChangeText={(colorsValue) => setForm({ ...form, colors: colorsValue })}/>
@@ -137,7 +141,7 @@ export default function VendorProductsScreen() {
       const image = product.images[0] ? optimizedImageUrl(product.images[0], 200) : null;
       return <View key={product.id} style={styles.card}>
         {image ? <Image alt={product.name} source={{ uri: image }} style={styles.image}/> : <View style={[styles.image, styles.placeholder]}><Ionicons name="shirt-outline" size={24} color={colors.inkMuted}/></View>}
-        <View style={styles.details}><Text numberOfLines={2} style={styles.name}>{product.name}</Text><Text style={styles.meta}>{product.category}</Text><Text style={styles.price}>{money(product.price)}</Text><View style={styles.footer}><Text style={[styles.stock, product.stock <= 5 && styles.lowStock]}>{product.stock} in stock</Text><Text style={product.isActive ? styles.live : styles.draft}>{product.isActive ? "LIVE" : product.status.replaceAll("_", " ")}</Text></View><Pressable accessibilityRole="button" onPress={() => setForm({ id: product.id, name: product.name, category: product.category, description: product.description || "", price: String(product.price), compareAtPrice: product.compareAtPrice ? String(product.compareAtPrice) : "", stock: String(product.stock), sizes: product.sizes.join(", "), colors: product.colors.join(", "), images: product.images })} style={styles.editButton}><Ionicons name="create-outline" size={15} color={colors.ink}/><Text style={styles.editText}>Edit · resubmits for approval</Text></Pressable></View>
+        <View style={styles.details}><Text numberOfLines={2} style={styles.name}>{product.name}</Text><Text style={styles.meta}>{product.category}</Text><Text style={styles.price}>{money(product.price)}</Text><View style={styles.footer}><Text style={[styles.stock, product.stock <= 5 && styles.lowStock]}>{product.stock} in stock</Text><Text style={product.isActive ? styles.live : styles.draft}>{product.isActive ? "LIVE" : product.status.replaceAll("_", " ")}</Text></View><Pressable accessibilityRole="button" onPress={() => setForm({ id: product.id, name: product.name, category: product.category, description: product.description || "", price: String(product.price), compareAtPrice: product.compareAtPrice ? String(product.compareAtPrice) : "", stock: String(product.stock), sizes: product.sizes.join(", "), colors: product.colors.join(", "), tiktokUrl: product.tiktokUrl || "", images: product.images })} style={styles.editButton}><Ionicons name="create-outline" size={15} color={colors.ink}/><Text style={styles.editText}>Edit · resubmits for approval</Text></Pressable></View>
       </View>;
     }) : products.data ? <View style={styles.empty}><Ionicons name="pricetag-outline" size={26} color={colors.goldDark}/><Text style={styles.emptyTitle}>Start your catalog</Text><Text style={styles.subtitle}>Add a product with photos, price and stock. It will appear after admin approval.</Text><Pressable accessibilityRole="button" onPress={() => setForm({ ...emptyForm })} style={styles.primaryButton}><Text style={styles.primaryText}>Add your first product</Text></Pressable></View> : null}
   </Screen>;

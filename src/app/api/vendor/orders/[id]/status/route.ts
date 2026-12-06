@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireVendorRequest } from "@/lib/server-auth";
 import { OrderStatus } from "@prisma/client";
 import { sendCustomerMobilePush } from "@/lib/mobile-push";
+import { createAcceptedOrderInvoice, deliverAcceptedOrderInvoice } from "@/lib/order-invoice";
 
 export const dynamic = "force-dynamic";
 
@@ -58,6 +59,13 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     }
 
     const nextStatus = isDecline ? OrderStatus.CANCELLATION_REVIEW : body.status;
+    if (!isDecline && nextStatus === OrderStatus.RECEIVED && order.status === OrderStatus.RECEIVED) {
+      const invoice = await prisma.orderInvoice.findUnique({ where: { orderId: id }, select: { id: true, invoiceNumber: true, emailStatus: true } });
+      if (invoice) {
+        const delivery = await deliverAcceptedOrderInvoice(invoice.id);
+        return NextResponse.json({ order: { id, status: OrderStatus.RECEIVED }, invoice: { invoiceNumber: invoice.invoiceNumber, emailStatus: delivery.sent ? "SENT" : invoice.emailStatus } });
+      }
+    }
     const allowedNextStatuses = vendorStatusTransitions[order.status] || [];
     if ((isDecline && order.status !== OrderStatus.PENDING) || (!isDecline && (!nextStatus || !allowedNextStatuses.includes(nextStatus)))) {
       return NextResponse.json(
@@ -71,7 +79,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         where: { id, vendorId: vendor.id, status: order.status },
         data: { status: nextStatus },
       });
-      if (!changed.count) return false;
+      if (!changed.count) return null;
       await tx.orderStatusEvent.create({
         data: {
           orderId: id,
@@ -83,25 +91,40 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
           reason: isDecline ? `${body.reasonCode}: ${reason || body.reasonCode}` : null,
         },
       });
-      return true;
+      const invoiceId = !isDecline && nextStatus === OrderStatus.RECEIVED
+        ? await createAcceptedOrderInvoice(tx, id)
+        : null;
+      return { invoiceId };
     });
 
     if (!updated) return NextResponse.json({ error: "Order already changed. Refresh and try again." }, { status: 409 });
+    if (updated.invoiceId) {
+      const invoiceDelivery = await deliverAcceptedOrderInvoice(updated.invoiceId).catch((error) => {
+        console.error("Failed to deliver accepted-order invoice:", error);
+        return { sent: false, skipped: false, error: "Invoice email delivery failed." };
+      });
+      if (!invoiceDelivery.sent && !invoiceDelivery.skipped) {
+        console.error("Accepted-order invoice is stored; email delivery will require retry:", invoiceDelivery.error);
+      }
+    }
     const finalStatus = nextStatus as OrderStatus;
     const admins = isDecline
       ? await prisma.user.findMany({ where: { role: "ADMIN", isBanned: false }, select: { id: true } })
       : [];
     const customerMessage = isDecline
       ? `Your order ${order.orderNumber} is being reviewed. We will update you shortly.`
+      : finalStatus === OrderStatus.RECEIVED
+      ? `The vendor accepted your order ${order.orderNumber}. Your invoice is ready.`
       : `Your order ${order.orderNumber} is now ${finalStatus.replaceAll("_", " ")}.`;
+    const customerTitle = isDecline ? "Order under review" : finalStatus === OrderStatus.RECEIVED ? "Order confirmed" : "Order status updated";
     await prisma.notification.createMany({
       data: [
-        { userId: order.customerId, title: isDecline ? "Order under review" : "Order status updated", message: customerMessage, type: "ORDER", link: "/account/orders" },
+        { userId: order.customerId, title: customerTitle, message: customerMessage, type: "ORDER", link: "/account/orders" },
         ...admins.map(({ id: userId }) => ({ userId, title: "Vendor requested order cancellation", message: `Order ${order.orderNumber}: ${reason || body.reasonCode}.`, type: "ORDER", link: "/admin#orders" })),
       ],
     }).catch(() => undefined);
     await sendCustomerMobilePush([order.customerId], {
-      title: isDecline ? "Order under review" : "Order status updated",
+      title: customerTitle,
       body: customerMessage,
       link: "/orders",
       type: "ORDER",

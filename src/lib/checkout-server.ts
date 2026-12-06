@@ -6,7 +6,7 @@ import { getShippingAmount, isDeliveryMethod, type DeliveryMethod } from "@/lib/
 import { publicProductVendorFilter, publicProductVisibilityFilter } from "@/lib/public-storefront";
 import { ProductStatus } from "@prisma/client";
 import { buildAbsoluteAppUrl } from "@/lib/app-url";
-import { renderOrderBillEmail, renderVendorOrderEmail } from "@/lib/email-templates";
+import { renderOrderPlacedEmail, renderVendorOrderEmail } from "@/lib/email-templates";
 import { hasConfiguredMailTransport, sendMail } from "@/lib/mailer";
 import { resolvePincode } from "@/lib/pincode";
 import { getPublicVendorName } from "@/lib/public-vendor-identity";
@@ -23,12 +23,17 @@ export type CheckoutItemInput = {
 };
 
 export type CheckoutAddressInput = {
+  label?: string;
   name: string;
   phone: string;
   line1: string;
+  additionalDetails?: string;
+  deliveryInstructions?: string;
   zone: string;
   district: string;
   pincode: string;
+  latitude?: number | null;
+  longitude?: number | null;
   email?: string;
 };
 
@@ -169,12 +174,46 @@ export async function prepareCheckoutContext(customerId: string, payload: Checko
     throw buildCheckoutError("MISSING_ITEMS", "Your cart is empty.");
   }
 
-  if (!payload.address?.name || !payload.address?.phone || !payload.address?.line1 || !payload.address?.zone || !payload.address?.district || !payload.address?.pincode) {
+  const rawAddress = payload.address as unknown as Record<string, unknown> | null;
+  if (!rawAddress || typeof rawAddress !== "object") {
     throw buildCheckoutError("MISSING_ADDRESS", "Delivery address is incomplete.");
   }
+  const requiredAddressFields = ["name", "phone", "line1", "zone", "district", "pincode"] as const;
+  const addressLimits: Record<(typeof requiredAddressFields)[number], number> = { name: 120, phone: 30, line1: 240, zone: 80, district: 80, pincode: 12 };
+  const normalizedRequired: Partial<Record<(typeof requiredAddressFields)[number], string>> = {};
+  for (const field of requiredAddressFields) {
+    const value = rawAddress[field];
+    if (typeof value !== "string" || !value.trim() || value.trim().length > addressLimits[field]) {
+      throw buildCheckoutError("MISSING_ADDRESS", "Delivery address is incomplete or invalid.");
+    }
+    normalizedRequired[field] = value.trim();
+  }
+  const latitude = rawAddress.latitude === undefined || rawAddress.latitude === null ? null : rawAddress.latitude;
+  const longitude = rawAddress.longitude === undefined || rawAddress.longitude === null ? null : rawAddress.longitude;
+  if ((latitude === null) !== (longitude === null)
+    || (latitude !== null && (typeof latitude !== "number" || !Number.isFinite(latitude) || latitude < -90 || latitude > 90))
+    || (longitude !== null && (typeof longitude !== "number" || !Number.isFinite(longitude) || longitude < -180 || longitude > 180))) {
+    throw buildCheckoutError("INVALID_ADDRESS_LOCATION", "Delivery location coordinates are invalid.");
+  }
+  const additionalDetails = rawAddress.additionalDetails == null ? "" : rawAddress.additionalDetails;
+  const deliveryInstructions = rawAddress.deliveryInstructions == null ? "" : rawAddress.deliveryInstructions;
+  if (typeof additionalDetails !== "string" || additionalDetails.length > 240 || typeof deliveryInstructions !== "string" || deliveryInstructions.length > 500) {
+    throw buildCheckoutError("INVALID_ADDRESS_DETAILS", "Delivery details are too long.");
+  }
+  const label = rawAddress.label == null ? "HOME" : typeof rawAddress.label === "string" ? rawAddress.label.toUpperCase() : "";
+  if (!["HOME", "WORK", "OTHER"].includes(label)) throw buildCheckoutError("INVALID_ADDRESS_LABEL", "Choose a valid address label.");
+  const normalizedAddress: CheckoutAddressInput = {
+    ...normalizedRequired as Required<Pick<CheckoutAddressInput, "name" | "phone" | "line1" | "zone" | "district" | "pincode">>,
+    label,
+    additionalDetails: additionalDetails.trim(),
+    deliveryInstructions: deliveryInstructions.trim(),
+    latitude: latitude as number | null,
+    longitude: longitude as number | null,
+    ...(typeof rawAddress.email === "string" && rawAddress.email.length <= 254 ? { email: rawAddress.email.trim() } : {}),
+  };
 
-  const resolvedPincode = resolvePincode(payload.address.pincode);
-  if (!resolvedPincode?.serviceable || payload.address.zone !== "Kathmandu" || payload.address.district.trim().toLowerCase() !== "kathmandu") {
+  const resolvedPincode = resolvePincode(normalizedAddress.pincode);
+  if (!resolvedPincode?.serviceable || normalizedAddress.zone !== "Kathmandu" || normalizedAddress.district.toLowerCase() !== "kathmandu") {
     throw buildCheckoutError("UNSERVICEABLE_PINCODE", "Fit Bazar is accepting delivery orders inside Kathmandu only right now.");
   }
 
@@ -291,7 +330,7 @@ export async function prepareCheckoutContext(customerId: string, payload: Checko
     customerId,
     customerEmail: customer.email,
     items: normalizedItems,
-    address: payload.address,
+    address: normalizedAddress,
     paymentMethod: payload.paymentMethod,
     deliveryMethod: payload.deliveryMethod,
     coupon,
@@ -453,8 +492,8 @@ export async function createOrdersFromCheckoutPayload(input: {
             userId: context.customerId,
             title: context.paymentMethod === "SHOP_QR" ? "Shop payment submitted" : "Order placed successfully",
             message: context.paymentMethod === "SHOP_QR"
-              ? `Your transfer reference for ${orderNumber} was sent to ${getPublicVendorName(vendor)} for verification.`
-              : `Your order ${orderNumber} has been placed with ${getPublicVendorName(vendor)}.`,
+              ? `Your transfer reference for order ${orderNumber} was sent to ${getPublicVendorName(vendor)}. The vendor is reviewing your order.`
+              : `Your order ${orderNumber} was sent to ${getPublicVendorName(vendor)} and is waiting for vendor approval.`,
             type: "ORDER",
             link: "/account/orders",
           },
@@ -497,8 +536,8 @@ export async function createOrdersFromCheckoutPayload(input: {
     await sendCustomerMobilePush([context.customerId], {
       title: context.paymentMethod === "SHOP_QR" ? "Shop payment submitted" : orders.length > 1 ? "Orders placed successfully" : "Order placed successfully",
       body: context.paymentMethod === "SHOP_QR"
-        ? `Your transfer reference for ${orderNumbers} is waiting for shop verification.`
-        : `${orderNumbers} ${orders.length > 1 ? "are" : "is"} confirmed. We will notify you at every step.`,
+        ? `Your transfer reference for ${orderNumbers} is waiting for shop verification. Vendor approval is pending.`
+        : `${orderNumbers} ${orders.length > 1 ? "are" : "is"} waiting for vendor approval. We will notify you after each update.`,
       link: "/orders",
       type: "ORDER",
     }).catch((error) => {
@@ -510,88 +549,21 @@ export async function createOrdersFromCheckoutPayload(input: {
   return orders;
 }
 
-function getOrderJsonObject(value: unknown) {
-  return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
-}
-
-function getOrderJsonNumber(value: unknown) {
-  const parsed = Number(value || 0);
-  return Number.isFinite(parsed) ? parsed : 0;
-}
-
-function formatPlainCurrency(value: number) {
-  return `NPR ${Math.round(value || 0).toLocaleString("en-NP")}`;
-}
-
-function buildDeliveryAddressText(address: CheckoutAddressInput) {
-  return [address.line1, address.district, address.zone, address.pincode].filter(Boolean).join(", ");
-}
-
 async function sendOrderEmails(context: PreparedCheckoutContext, orders: OrderForEmail[]) {
   const orderNumbers = orders.map((order) => order.orderNumber).join(", ");
 
-  const customerEmail = context.address.email || context.customerEmail;
+  const customerEmail = context.customerEmail || context.address.email;
 
   if (customerEmail) {
-    const billUrl = buildAbsoluteAppUrl(`/account/orders?bill=${encodeURIComponent(orders[0]?.orderNumber || "")}`);
-    const invoiceOrders = orders.map((order) => {
-      const orderDeliveryAddress = getOrderJsonObject(order.deliveryAddress);
-      const subtotal = roundCurrency(order.items.reduce((sum, item) => sum + item.price * item.quantity, 0));
-      const shipping = getOrderJsonNumber(orderDeliveryAddress.shippingAmount);
-      const discount = getOrderJsonNumber(orderDeliveryAddress.couponDiscount);
-      const tax = 0;
-      const productForVendor = context.products.find((product) => product.vendorId === order.vendorId);
-
-      return {
-        orderNumber: order.orderNumber,
-        vendorName: productForVendor ? getPublicVendorName(productForVendor.vendor) : "Fit Bazar Curated Seller",
-        createdAt: order.createdAt,
-        paymentMethod: order.paymentMethod,
-        subtotal,
-        shipping,
-        discount,
-        tax,
-        total: order.totalAmount,
-        items: order.items.map((item) => {
-          const product = context.productMap.get(item.productId);
-
-          return {
-            name: product?.name || "Product",
-            quantity: item.quantity,
-            size: item.size,
-            color: item.color,
-            price: item.price,
-            total: roundCurrency(item.price * item.quantity),
-          };
-        }),
-      };
-    });
-    const subtotal = roundCurrency(invoiceOrders.reduce((sum, order) => sum + order.subtotal, 0));
-    const shipping = roundCurrency(invoiceOrders.reduce((sum, order) => sum + order.shipping, 0));
-    const discount = roundCurrency(invoiceOrders.reduce((sum, order) => sum + order.discount, 0));
-    const tax = roundCurrency(invoiceOrders.reduce((sum, order) => sum + order.tax, 0));
-    const total = roundCurrency(invoiceOrders.reduce((sum, order) => sum + order.total, 0));
-
     const customerMail = await sendMail({
       to: customerEmail,
-      subject: `Fit Bazar official bill and thank you: ${orderNumbers}`,
-      text: `Thank you for shopping with Fit Bazar. Your official bill for order number ${orderNumbers} is ready. Total: ${formatPlainCurrency(total)}. तपाईंको किनमेलको लागि धन्यवाद। शुभ दिनको कामना। Open or print it here: ${billUrl}`,
-      html: renderOrderBillEmail({
-        customerName: context.address.name || "Customer",
-        customerEmail,
-        deliveryAddress: buildDeliveryAddressText(context.address),
-        billUrl,
-        orders: invoiceOrders,
-        subtotal,
-        shipping,
-        discount,
-        tax,
-        total,
-      }),
+      subject: `Order received, pending vendor approval: ${orderNumbers}`,
+      text: `Your Fit Bazar order ${orderNumbers} has been received and is waiting for vendor approval. It is not confirmed yet. We will send a vendor-issued invoice after the vendor accepts it. ${buildAbsoluteAppUrl("/account/orders")}`,
+      html: renderOrderPlacedEmail(context.address.name || "Customer", orderNumbers, buildAbsoluteAppUrl("/account/orders")),
     });
 
     if (!customerMail.delivered) {
-      logger.error("[orders] Customer bill email was not delivered", undefined, {
+      logger.error("[orders] Customer order receipt was not delivered", undefined, {
         orderNumbers,
         reason: customerMail.reason,
       });

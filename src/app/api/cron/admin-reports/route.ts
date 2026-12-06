@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { generateAdminReport, getPreviousNepalDayRange, recordAdminReportFailure } from "@/lib/admin-reports";
+import { retryPendingInvoiceEmails } from "@/lib/order-invoice";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -21,7 +22,11 @@ export async function GET(request: Request) {
     const range = getPreviousNepalDayRange();
     try {
       const report = await generateAdminReport({ reportType: "DAILY", range });
-      return NextResponse.json({ success: true, report });
+      const invoiceEmailsSent = await retryPendingInvoiceEmails().catch((error) => {
+        console.error("Scheduled invoice retry failed", error);
+        return null;
+      });
+      return NextResponse.json({ success: true, report, invoiceEmailsSent });
     } catch (error) {
       await recordAdminReportFailure({ reportType: "DAILY", range }).catch(() => undefined);
       throw error;

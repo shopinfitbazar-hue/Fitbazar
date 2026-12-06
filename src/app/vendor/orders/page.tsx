@@ -17,11 +17,14 @@ type VendorOrder = {
   paymentMethod: string;
   paymentStatus: string;
   createdAt: string;
+  invoice?: { invoiceNumber: string } | null;
   deliveryAddress: {
     line1?: string;
     zone?: string;
     district?: string;
     pincode?: string;
+    additionalDetails?: string;
+    deliveryInstructions?: string;
   };
   customer: {
     name: string | null;
@@ -262,7 +265,9 @@ export default function VendorOrdersPage() {
                         <h4 className="mb-3 font-semibold text-text-primary">{t("customer_information")}</h4>
                         <p className="text-sm text-text-secondary"><span className="text-text-muted">{t("name")}:</span> {order.customer.name || t("customer")}</p>
                         <p className="text-sm text-text-secondary"><span className="text-text-muted">{t("phone_number")}:</span> {order.customer.phone || t("not_available")}</p>
-                        <p className="text-sm text-text-secondary"><span className="text-text-muted">{t("address")}:</span> {[order.deliveryAddress?.line1, order.deliveryAddress?.district, order.deliveryAddress?.zone, order.deliveryAddress?.pincode].filter(Boolean).join(", ")}</p>
+                        <p className="break-words text-sm text-text-secondary"><span className="text-text-muted">{t("address")}:</span> {[order.deliveryAddress?.line1, order.deliveryAddress?.additionalDetails, order.deliveryAddress?.district, order.deliveryAddress?.zone, order.deliveryAddress?.pincode].filter(Boolean).join(", ")}</p>
+                        {order.deliveryAddress?.deliveryInstructions && <p className="break-words text-sm text-text-secondary">Delivery instructions: {order.deliveryAddress.deliveryInstructions}</p>}
+                        {order.invoice && <a className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold underline" href={`/api/orders/${encodeURIComponent(order.id)}/invoice`} download>Download invoice {order.invoice.invoiceNumber}</a>}
                         <p className="text-sm text-text-secondary"><span className="text-text-muted">Payment:</span> {order.paymentMethod} · {order.paymentStatus}</p>
                       </div>
 

@@ -1,53 +1,38 @@
 import { NextResponse } from "next/server";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
+import { requireCustomerSession } from "@/lib/server-auth";
+import { sanitizeAddressInput } from "@/lib/address-input";
 
 export const dynamic = "force-dynamic";
 
 export async function PUT(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireCustomerSession();
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
 
     const { id } = await params;
-    const body = (await request.json()) as {
-      name?: string;
-      phone?: string;
-      line1?: string;
-      zone?: string;
-      district?: string;
-      isDefault?: boolean;
-    };
+    const parsed = sanitizeAddressInput(await request.json().catch(() => null));
+    if (!parsed.value) return NextResponse.json({ error: parsed.error }, { status: 400 });
 
     const existing = await prisma.address.findFirst({
-      where: { id, userId: session.user.id },
-      select: { id: true },
+      where: { id, userId: auth.session.user.id },
+      select: { id: true, isDefault: true },
     });
 
     if (!existing) {
       return NextResponse.json({ error: "Address not found" }, { status: 404 });
     }
 
-    if (body.isDefault) {
-      await prisma.address.updateMany({
-        where: { userId: session.user.id },
-        data: { isDefault: false },
-      });
-    }
-
-    const address = await prisma.address.update({
-      where: { id },
-      data: {
-        ...(body.name !== undefined ? { name: body.name.trim() } : {}),
-        ...(body.phone !== undefined ? { phone: body.phone.trim() } : {}),
-        ...(body.line1 !== undefined ? { line1: body.line1.trim() } : {}),
-        ...(body.zone !== undefined ? { zone: body.zone.trim() } : {}),
-        ...(body.district !== undefined ? { district: body.district.trim() } : {}),
-        ...(body.isDefault !== undefined ? { isDefault: body.isDefault } : {}),
-      },
+    const address = await prisma.$transaction(async (tx) => {
+      const userId = auth.session.user.id;
+      if (parsed.value!.isDefault === true) await tx.address.updateMany({ where: { userId }, data: { isDefault: false } });
+      const updated = await tx.address.update({ where: { id }, data: parsed.value! });
+      if (parsed.value!.isDefault === false && existing.isDefault) {
+        const nextDefault = await tx.address.findFirst({ where: { userId, id: { not: id } }, orderBy: { createdAt: "desc" }, select: { id: true } });
+        if (nextDefault) await tx.address.update({ where: { id: nextDefault.id }, data: { isDefault: true } });
+        else return tx.address.update({ where: { id }, data: { isDefault: true } });
+      }
+      return updated;
     });
 
     return NextResponse.json({ address });
@@ -59,24 +44,26 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
 export async function DELETE(_: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
-    const session = await getServerSession(authOptions);
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireCustomerSession();
+    if ("error" in auth) return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
 
     const { id } = await params;
 
     const existing = await prisma.address.findFirst({
-      where: { id, userId: session.user.id },
-      select: { id: true },
+      where: { id, userId: auth.session.user.id },
+      select: { id: true, isDefault: true },
     });
 
     if (!existing) {
       return NextResponse.json({ error: "Address not found" }, { status: 404 });
     }
 
-    await prisma.address.delete({
-      where: { id },
+    await prisma.$transaction(async (tx) => {
+      await tx.address.delete({ where: { id } });
+      if (existing.isDefault) {
+        const nextDefault = await tx.address.findFirst({ where: { userId: auth.session.user.id }, orderBy: { createdAt: "desc" }, select: { id: true } });
+        if (nextDefault) await tx.address.update({ where: { id: nextDefault.id }, data: { isDefault: true } });
+      }
     });
 
     return NextResponse.json({ success: true });

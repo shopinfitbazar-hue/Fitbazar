@@ -22,6 +22,7 @@ type VendorProduct = {
   isFestivalSale: boolean;
   isYearRoundSale: boolean;
   description: string | null;
+  tiktokUrl?: string | null;
   compareAtPrice: number | null;
   sizes: string[];
   colors: string[];
@@ -46,6 +47,7 @@ type VendorProductForm = {
   compareAtPrice: number;
   stock: number;
   description: string;
+  tiktokUrl: string;
   sizes: string;
   colors: string;
   images: string;
@@ -63,6 +65,7 @@ const createEmptyForm = (): VendorProductForm => ({
   compareAtPrice: 0,
   stock: 0,
   description: "",
+  tiktokUrl: "",
   sizes: "",
   colors: "",
   images: "",
@@ -132,6 +135,7 @@ export default function VendorProductsPage() {
       compareAtPrice: product.compareAtPrice || 0,
       stock: product.stock,
       description: product.description || "",
+      tiktokUrl: product.tiktokUrl || "",
       sizes: product.sizes.join(","),
       colors: product.colors.join(","),
       images: product.images.join(","),
@@ -216,6 +220,7 @@ export default function VendorProductsPage() {
         compareAtPrice: Number(form.compareAtPrice) || undefined,
         stock: Number(form.stock),
         description: form.description,
+        tiktokUrl: form.tiktokUrl.trim() || null,
         sizes: form.sizes.split(",").map((item) => item.trim()).filter(Boolean),
         colors: form.colors.split(",").map((item) => item.trim()).filter(Boolean),
         images: form.images.split(",").map((item) => item.trim()).filter(Boolean),
@@ -444,6 +449,10 @@ export default function VendorProductsPage() {
                 />
               </div>
               </>}
+              {step === 1 && <label className="grid gap-2 text-sm md:col-span-2">
+                TikTok product video (optional)
+                <input type="url" value={form.tiktokUrl} maxLength={500} onChange={(event) => setForm((current) => ({ ...current, tiktokUrl: event.target.value }))} />
+              </label>}
               {step === 2 && <>
               <div>
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("price")}</label>

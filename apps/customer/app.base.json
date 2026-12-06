@@ -27,6 +27,13 @@
       "expo-secure-store",
       "expo-notifications",
       "expo-image",
+      "expo-sharing",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow FitBazar to use your location only when you choose to set a delivery address."
+        }
+      ],
       [
         "expo-image-picker",
         {

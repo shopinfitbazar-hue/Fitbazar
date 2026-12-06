@@ -34,6 +34,13 @@ export async function GET(request: Request) {
       prisma.order.findMany({
         where,
         include: {
+          invoice: {
+            select: {
+              invoiceNumber: true,
+              emailStatus: true,
+              createdAt: true,
+            },
+          },
           statusHistory: {
             where: { action: { not: "VENDOR_DECLINED" } },
             orderBy: { createdAt: "desc" },

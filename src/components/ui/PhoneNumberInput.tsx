@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const countries = [
   { name: "Nepal", flag: "🇳🇵", code: "977" },
@@ -53,6 +53,10 @@ export function PhoneNumberInput({
   placeholder?: string;
 }) {
   const [countryCode, setCountryCode] = useState(countryForValue(value).code);
+  const [query, setQuery] = useState("");
+  const picker = useRef<HTMLDetailsElement>(null);
+  const pickerButton = useRef<HTMLElement>(null);
+  const matches = countries.filter((item) => `${item.name} +${item.code}`.toLowerCase().includes(query.trim().toLowerCase()));
   const country = useMemo(() => countries.find((item) => item.code === countryCode) || countries[0], [countryCode]);
   const allDigits = value.replace(/\D/g, "");
   const localDigits = value.startsWith("+") && allDigits.startsWith(country.code)
@@ -68,16 +72,32 @@ export function PhoneNumberInput({
     const local = localDigits;
     setCountryCode(code);
     onChange(local ? `+${next.code}${local}` : "");
+    if (picker.current) picker.current.open = false;
+    pickerButton.current?.focus();
+    setQuery("");
   }
 
   return <div className="grid gap-1.5">
     <label htmlFor={id} className="text-sm font-medium text-text-primary">{label}</label>
-    <div className="flex min-w-0 overflow-hidden rounded-[8px] border border-border-default bg-white focus-within:border-fb-pink focus-within:ring-2 focus-within:ring-fb-pink/15">
-      <select aria-label="Country calling code" value={countryCode} onChange={(event) => chooseCountry(event.target.value)} className="w-[118px] shrink-0 border-0 border-r border-border-light bg-[var(--bg-surface)] px-2 text-sm outline-none focus:ring-0">
-        {countries.map((item, index) => <option key={`${item.code}-${index}`} value={item.code}>{item.flag} +{item.code} · {item.name}</option>)}
-      </select>
-      <input id={id} type="tel" inputMode="tel" autoComplete="tel-national" value={localDigits} required={required} maxLength={15} placeholder={placeholder} onChange={(event) => {
-        const digits = event.target.value.replace(/\D/g, "").slice(0, 15);
+    <div className="flex min-w-0 rounded-[8px] border border-border-default bg-white focus-within:border-fb-pink focus-within:ring-2 focus-within:ring-fb-pink/15">
+      <details ref={picker} className="relative shrink-0 border-r border-border-light" onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+      }} onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.currentTarget.open = false;
+        pickerButton.current?.focus();
+      }}>
+        <summary ref={pickerButton} aria-label={`Country calling code: ${country.name} +${country.code}`} className="cursor-pointer px-2 py-2.5 text-sm">{country.flag} +{country.code}</summary>
+        <div className="absolute left-0 z-20 mt-1 w-56 rounded-lg border border-border-light bg-white p-2 shadow-md">
+          <input aria-label="Search countries or calling codes" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Country or code" />
+          <ul className="mt-1 max-h-52 overflow-y-auto">
+            {matches.map((item) => <li key={item.name}><button type="button" onClick={() => chooseCountry(item.code)} className="min-h-10 w-full px-2 text-left text-sm hover:bg-gray-100">{item.flag} {item.name} +{item.code}</button></li>)}
+            {!matches.length && <li className="px-2 py-2 text-sm">No matching countries</li>}
+          </ul>
+        </div>
+      </details>
+      <input id={id} type="tel" inputMode="tel" autoComplete="tel-national" value={localDigits} required={required} maxLength={15 - country.code.length} placeholder={placeholder} onChange={(event) => {
+        const digits = event.target.value.replace(/\D/g, "").slice(0, 15 - country.code.length);
         onChange(digits ? `+${country.code}${digits}` : "");
       }} className="min-w-0 flex-1 border-0 bg-transparent px-3 py-2.5 outline-none focus:ring-0" />
     </div>

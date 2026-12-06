@@ -63,6 +63,7 @@ export default function RootLayout() {
             <Stack.Screen name="account" options={{ title: "Personal Details" }} />
             <Stack.Screen name="settings" options={{ title: "Settings" }} />
             <Stack.Screen name="addresses" options={{ title: "Saved Addresses" }} />
+            <Stack.Screen name="vendor-access" options={{ title: "Vendor Access" }} />
             <Stack.Screen name="coupons" options={{ title: "Coupons" }} />
             <Stack.Screen name="referrals" options={{ title: "Refer a Friend" }} />
             <Stack.Screen name="support" options={{ title: "Customer Support" }} />
@@ -81,7 +82,7 @@ function RoleRouteGuard() {
   const role = useAuthStore((state) => state.user?.role);
   const isHydrated = useAuthStore((state) => state.isHydrated);
   const customerOnlyRoutes = new Set(["cart", "checkout", "wishlist", "orders", "order-success", "account", "addresses", "coupons", "referrals", "support", "recently-viewed", "style-reel", "notifications", "search", "product"]);
-  const isVendorRoute = segments.some((segment) => segment.startsWith("vendor"));
+  const isVendorRoute = segments.some((segment) => segment.startsWith("vendor") && segment !== "vendor-access");
   const isCustomerRoute = segments.some((segment) => customerOnlyRoutes.has(segment));
 
   useEffect(() => {

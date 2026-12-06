@@ -8,13 +8,15 @@ import { API_BASE_URL, api, readAccessToken } from "@/api/client";
 import { useFeedback } from "@/components/FeedbackToast";
 import { Screen } from "@/components/Screen";
 import { pickShopQrImage } from "@/services/uploads";
+import { shareOrderInvoice } from "@/services/invoices";
+import { useAuthStore } from "@/state/auth";
 import { colors, radius, spacing } from "@/styles/theme";
 import { money, shortDate } from "@/utils/format";
 import { optimizedImageUrl } from "@/utils/image";
 import { useVendorGuard } from "@/hooks/useVendorGuard";
 
 type Status = "PENDING" | "RECEIVED" | "PACKED" | "HANDED_TO_DELIVERY" | "DELIVERED" | "CANCELLATION_REVIEW" | "CANCELLED" | "DISPUTED";
-type VendorOrder = { id: string; orderNumber: string; status: Status; totalAmount: number; createdAt: string; paymentMethod: string; paymentStatus: string; paymentReference?: string | null; deliveryAddress?: { line1?: string; district?: string; zone?: string; pincode?: string }; customer: { name: string | null; phone?: string | null; email?: string | null }; items: Array<{ id: string; quantity: number; product: { name: string; images: string[] } }> };
+type VendorOrder = { id: string; orderNumber: string; status: Status; totalAmount: number; createdAt: string; paymentMethod: string; paymentStatus: string; paymentReference?: string | null; invoice?: { invoiceNumber: string } | null; deliveryAddress?: { additionalDetails?: string; deliveryInstructions?: string; line1?: string; district?: string; zone?: string; pincode?: string }; customer: { name: string | null; phone?: string | null; email?: string | null }; items: Array<{ id: string; quantity: number; product: { name: string; images: string[] } }> };
 const filters: Array<{ label: string; value: string }> = [{ label: "All", value: "ALL" }, { label: "New", value: "PENDING" }, { label: "Review", value: "CANCELLATION_REVIEW" }, { label: "Accepted", value: "RECEIVED" }, { label: "Packed", value: "PACKED" }, { label: "In transit", value: "HANDED_TO_DELIVERY" }];
 const declineReasons = [
   { value: "PRODUCT_OUT_OF_STOCK", label: "Product out of stock" },
@@ -32,6 +34,7 @@ const nextStatus: Partial<Record<Status, { status: Status; label: string }>> = {
 
 export default function VendorOrdersScreen() {
   const hasVendorAccess = useVendorGuard();
+  const userId = useAuthStore((state) => state.user?.id);
   const [filter, setFilter] = useState("ALL");
   const [declineTarget, setDeclineTarget] = useState<VendorOrder | null>(null);
   const [declineReasonCode, setDeclineReasonCode] = useState<(typeof declineReasons)[number]["value"]>("PRODUCT_OUT_OF_STOCK");
@@ -39,7 +42,7 @@ export default function VendorOrdersScreen() {
   const client = useQueryClient();
   const showFeedback = useFeedback();
   const orders = useQuery({
-    queryKey: ["vendor-orders", filter],
+    queryKey: ["vendor-orders", userId, filter],
     queryFn: () => api.get<{ orders: VendorOrder[] }>(`/api/vendor/orders?status=${filter}&page=1&pageSize=50`),
     refetchInterval: 45_000,
     enabled: hasVendorAccess,
@@ -85,6 +88,12 @@ export default function VendorOrdersScreen() {
 }
 
 function OrderCard({ order, updating, verifying, onUpdate, onDecline, onVerifyPayment }: { order: VendorOrder; updating: boolean; verifying: boolean; onUpdate: (status: Status) => void; onDecline: () => void; onVerifyPayment: () => void }) {
+  const showFeedback = useFeedback();
+  const invoice = order.invoice;
+  const download = useMutation({
+    mutationFn: (invoiceNumber: string) => shareOrderInvoice(order.id, invoiceNumber),
+    onError: (error) => showFeedback(error.message, "error"),
+  });
   const action = nextStatus[order.status];
   return <View style={styles.card}>
     <View style={styles.orderHeading}><View style={styles.orderTitle}><Text style={styles.orderNumber}>{order.orderNumber}</Text><Text style={styles.subtitle}>{shortDate(order.createdAt)} · {order.customer.name || "Customer"}</Text><Text style={styles.subtitle}>{order.customer.phone || order.customer.email || "No customer contact"}</Text></View><View style={styles.statusPill}><Text style={styles.statusText}>{order.status === "CANCELLATION_REVIEW" ? "ADMIN REVIEW" : order.status.replaceAll("_", " ")}</Text></View></View>
@@ -92,7 +101,15 @@ function OrderCard({ order, updating, verifying, onUpdate, onDecline, onVerifyPa
       const image = item.product.images[0] ? optimizedImageUrl(item.product.images[0], 120) : null;
       return <View key={item.id} style={styles.itemRow}>{image ? <Image alt={item.product.name} source={{ uri: image }} style={styles.thumb}/> : <View style={styles.thumbPlaceholder}><Ionicons name="shirt-outline" size={18} color={colors.inkMuted}/></View>}<Text numberOfLines={2} style={styles.itemName}>{item.product.name}</Text><Text style={styles.quantity}>×{item.quantity}</Text></View>;
     })}
-    <View style={styles.orderMeta}><Text style={styles.subtitle}>{order.paymentMethod} · {order.paymentStatus}</Text><Text numberOfLines={2} style={styles.subtitle}>{[order.deliveryAddress?.line1, order.deliveryAddress?.district, order.deliveryAddress?.zone, order.deliveryAddress?.pincode].filter(Boolean).join(", ") || "Delivery address unavailable"}</Text></View>
+    <View style={styles.orderMeta}>
+      <Text style={styles.subtitle}>{order.paymentMethod} · {order.paymentStatus}</Text>
+      <Text style={styles.subtitle}>{[order.deliveryAddress?.line1, order.deliveryAddress?.additionalDetails, order.deliveryAddress?.district, order.deliveryAddress?.zone, order.deliveryAddress?.pincode].filter(Boolean).join(", ") || "Delivery address unavailable"}</Text>
+      {order.deliveryAddress?.deliveryInstructions ? <Text style={styles.subtitle}>Delivery instructions: {order.deliveryAddress.deliveryInstructions}</Text> : null}
+      {invoice && <Pressable accessibilityRole="button" disabled={download.isPending} onPress={() => download.mutate(invoice.invoiceNumber)} style={styles.verifyButton}>
+        <Ionicons name="download-outline" size={17} color={colors.ink}/>
+        <Text style={styles.actionText}>{download.isPending ? "Preparing PDF..." : "Save invoice PDF"}</Text>
+      </Pressable>}
+    </View>
     {order.paymentMethod === "SHOP_QR" ? <View style={styles.paymentBox}><Text style={styles.paymentTitle}>Shop QR transfer · {order.paymentStatus}</Text><Text style={styles.paymentReference}>Reference: {order.paymentReference || "Not provided"}</Text>{order.paymentStatus === "PENDING" && order.paymentReference ? <Pressable accessibilityRole="button" disabled={verifying} onPress={onVerifyPayment} style={[styles.verifyButton, verifying && styles.disabled]}><Ionicons name="checkmark-circle-outline" size={17} color={colors.ink}/><Text style={styles.actionText}>{verifying ? "Verifying..." : "Confirm payment received"}</Text></Pressable> : null}</View> : null}
     <View style={styles.cardFooter}><View><Text style={styles.subtitle}>Order total</Text><Text style={styles.total}>{money(order.totalAmount)}</Text></View>{action && action.status === "RECEIVED" ? <View style={styles.acceptActions}><SwipeAccept disabled={updating} onAccept={() => onUpdate(action.status)}/><Pressable accessibilityRole="button" disabled={updating} onPress={() => onUpdate(action.status)} style={[styles.actionButton, updating && styles.disabled]}><Text style={styles.actionText}>{updating ? "Updating..." : "Tap to accept"}</Text><Ionicons name="arrow-forward" size={16} color={colors.ink}/></Pressable><Pressable accessibilityRole="button" disabled={updating} onPress={onDecline} style={styles.declineSmall}><Text style={styles.declineSmallText}>Decline</Text></Pressable></View> : action ? <Pressable accessibilityRole="button" disabled={updating} onPress={() => onUpdate(action.status)} style={[styles.actionButton, updating && styles.disabled]}><Text style={styles.actionText}>{updating ? "Updating..." : action.label}</Text><Ionicons name="arrow-forward" size={16} color={colors.ink}/></Pressable> : <Text style={styles.subtitle}>{order.status === "CANCELLATION_REVIEW" ? "Waiting for FitBazar admin review" : "No action needed"}</Text>}</View>
     <OrderPaymentQr order={order}/>
