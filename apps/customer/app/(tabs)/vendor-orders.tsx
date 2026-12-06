@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Image, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -13,9 +13,17 @@ import { money, shortDate } from "@/utils/format";
 import { optimizedImageUrl } from "@/utils/image";
 import { useVendorGuard } from "@/hooks/useVendorGuard";
 
-type Status = "PENDING" | "RECEIVED" | "PACKED" | "HANDED_TO_DELIVERY" | "DELIVERED" | "CANCELLED" | "DISPUTED";
-type VendorOrder = { id: string; orderNumber: string; status: Status; totalAmount: number; createdAt: string; paymentMethod: string; paymentStatus: string; paymentReference?: string | null; customer: { name: string | null; phone?: string | null }; items: Array<{ id: string; quantity: number; product: { name: string; images: string[] } }> };
-const filters: Array<{ label: string; value: string }> = [{ label: "All", value: "ALL" }, { label: "New", value: "PENDING" }, { label: "Accepted", value: "RECEIVED" }, { label: "Packed", value: "PACKED" }, { label: "In transit", value: "HANDED_TO_DELIVERY" }];
+type Status = "PENDING" | "RECEIVED" | "PACKED" | "HANDED_TO_DELIVERY" | "DELIVERED" | "CANCELLATION_REVIEW" | "CANCELLED" | "DISPUTED";
+type VendorOrder = { id: string; orderNumber: string; status: Status; totalAmount: number; createdAt: string; paymentMethod: string; paymentStatus: string; paymentReference?: string | null; deliveryAddress?: { line1?: string; district?: string; zone?: string; pincode?: string }; customer: { name: string | null; phone?: string | null; email?: string | null }; items: Array<{ id: string; quantity: number; product: { name: string; images: string[] } }> };
+const filters: Array<{ label: string; value: string }> = [{ label: "All", value: "ALL" }, { label: "New", value: "PENDING" }, { label: "Review", value: "CANCELLATION_REVIEW" }, { label: "Accepted", value: "RECEIVED" }, { label: "Packed", value: "PACKED" }, { label: "In transit", value: "HANDED_TO_DELIVERY" }];
+const declineReasons = [
+  { value: "PRODUCT_OUT_OF_STOCK", label: "Product out of stock" },
+  { value: "PRODUCT_UNAVAILABLE", label: "Product unavailable" },
+  { value: "INCORRECT_LISTING", label: "Incorrect product listing" },
+  { value: "UNABLE_TO_FULFIL", label: "Unable to fulfil" },
+  { value: "DELIVERY_UNAVAILABLE", label: "Delivery unavailable" },
+  { value: "OTHER", label: "Other" },
+] as const;
 const nextStatus: Partial<Record<Status, { status: Status; label: string }>> = {
   PENDING: { status: "RECEIVED", label: "Accept order" },
   RECEIVED: { status: "PACKED", label: "Mark packed" },
@@ -25,6 +33,9 @@ const nextStatus: Partial<Record<Status, { status: Status; label: string }>> = {
 export default function VendorOrdersScreen() {
   const hasVendorAccess = useVendorGuard();
   const [filter, setFilter] = useState("ALL");
+  const [declineTarget, setDeclineTarget] = useState<VendorOrder | null>(null);
+  const [declineReasonCode, setDeclineReasonCode] = useState<(typeof declineReasons)[number]["value"]>("PRODUCT_OUT_OF_STOCK");
+  const [declineNote, setDeclineNote] = useState("");
   const client = useQueryClient();
   const showFeedback = useFeedback();
   const orders = useQuery({
@@ -34,9 +45,11 @@ export default function VendorOrdersScreen() {
     enabled: hasVendorAccess,
   });
   const update = useMutation({
-    mutationFn: ({ id, status }: { id: string; status: Status }) => api.patch<{ order: { id: string; status: Status } }>(`/api/vendor/orders/${encodeURIComponent(id)}/status`, { status }),
-    onSuccess: async () => {
-      showFeedback("Order status updated.", "success");
+    mutationFn: (input: { id: string; status?: Status; action?: "DECLINE"; reasonCode?: string; reason?: string }) => api.patch<{ order: { id: string; status: Status } }>(`/api/vendor/orders/${encodeURIComponent(input.id)}/status`, input),
+    onSuccess: async (_data, variables) => {
+      showFeedback(variables.action === "DECLINE" ? "Decline request sent for admin review." : "Order status updated.", "success");
+      setDeclineTarget(null);
+      setDeclineNote("");
       await client.invalidateQueries({ queryKey: ["vendor-orders"] });
       await client.invalidateQueries({ queryKey: ["vendor-dashboard"] });
     },
@@ -58,20 +71,30 @@ export default function VendorOrdersScreen() {
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filters}>{filters.map((item) => <Pressable key={item.value} accessibilityRole="button" accessibilityState={{ selected: filter === item.value }} onPress={() => setFilter(item.value)} style={[styles.filter, filter === item.value && styles.filterSelected]}><Text style={[styles.filterText, filter === item.value && styles.filterTextSelected]}>{item.label}</Text></Pressable>)}</ScrollView>
     {orders.isLoading && !orders.data ? <ActivityIndicator color={colors.goldDark}/> : null}
     {orders.isError ? <View style={styles.empty}><Text style={styles.emptyTitle}>Orders could not load</Text><Text style={styles.subtitle}>{orders.error instanceof Error ? orders.error.message : "Check your connection and retry."}</Text><Pressable onPress={() => void orders.refetch()}><Text style={styles.link}>Try again</Text></Pressable></View> : null}
-    {orders.data?.orders.length ? orders.data.orders.map((order) => <OrderCard key={order.id} order={order} updating={update.isPending && update.variables?.id === order.id} verifying={verifyPayment.isPending && verifyPayment.variables === order.id} onUpdate={(status) => update.mutate({ id: order.id, status })} onVerifyPayment={() => Alert.alert("Verify shop payment", "Only confirm after the transfer reference is visible in your bank or wallet account.", [{ text: "Cancel", style: "cancel" }, { text: "I verified the transfer", onPress: () => verifyPayment.mutate(order.id) }])}/>) : orders.data ? <View style={styles.empty}><Ionicons name="receipt-outline" size={26} color={colors.goldDark}/><Text style={styles.emptyTitle}>No orders here yet</Text><Text style={styles.subtitle}>New customer orders will show up in this list.</Text></View> : null}
+    {orders.data?.orders.length ? orders.data.orders.map((order) => <OrderCard key={order.id} order={order} updating={update.isPending && update.variables?.id === order.id} verifying={verifyPayment.isPending && verifyPayment.variables === order.id} onUpdate={(status) => update.mutate({ id: order.id, status })} onDecline={() => { setDeclineTarget(order); setDeclineReasonCode("PRODUCT_OUT_OF_STOCK"); setDeclineNote(""); }} onVerifyPayment={() => Alert.alert("Verify shop payment", "Only confirm after the transfer reference is visible in your bank or wallet account.", [{ text: "Cancel", style: "cancel" }, { text: "I verified the transfer", onPress: () => verifyPayment.mutate(order.id) }])}/>) : orders.data ? <View style={styles.empty}><Ionicons name="receipt-outline" size={26} color={colors.goldDark}/><Text style={styles.emptyTitle}>No orders here yet</Text><Text style={styles.subtitle}>New customer orders will show up in this list.</Text></View> : null}
+    <Modal visible={Boolean(declineTarget)} transparent animationType="fade" onRequestClose={() => setDeclineTarget(null)}>
+      <View style={styles.modalBackdrop}><View style={styles.modalCard}>
+        <Text style={styles.modalTitle}>Request order cancellation</Text>
+        <Text style={styles.subtitle}>Order {declineTarget?.orderNumber}. FitBazar will review this request before the customer is told the order is cancelled.</Text>
+        <View style={styles.reasonList}>{declineReasons.map((item) => <Pressable key={item.value} accessibilityRole="radio" accessibilityState={{ selected: declineReasonCode === item.value }} onPress={() => setDeclineReasonCode(item.value)} style={[styles.reasonOption, declineReasonCode === item.value && styles.reasonOptionSelected]}><Ionicons name={declineReasonCode === item.value ? "radio-button-on" : "radio-button-off"} size={18} color={colors.goldDark}/><Text style={styles.reasonText}>{item.label}</Text></Pressable>)}</View>
+        {declineReasonCode === "OTHER" ? <TextInput accessibilityLabel="Explain why you cannot fulfil the order" placeholder="Add a short explanation (required)" value={declineNote} onChangeText={setDeclineNote} maxLength={500} multiline style={styles.reasonInput}/> : null}
+        <View style={styles.modalActions}><Pressable accessibilityRole="button" onPress={() => setDeclineTarget(null)} style={styles.cancelButton}><Text style={styles.cancelButtonText}>Keep order</Text></Pressable><Pressable accessibilityRole="button" disabled={update.isPending || (declineReasonCode === "OTHER" && declineNote.trim().length < 5)} onPress={() => declineTarget && update.mutate({ id: declineTarget.id, action: "DECLINE", reasonCode: declineReasonCode, reason: declineNote.trim() })} style={[styles.declineButton, (update.isPending || (declineReasonCode === "OTHER" && declineNote.trim().length < 5)) && styles.disabled]}><Text style={styles.declineButtonText}>{update.isPending ? "Sending..." : "Send for review"}</Text></Pressable></View>
+      </View></View>
+    </Modal>
   </Screen>;
 }
 
-function OrderCard({ order, updating, verifying, onUpdate, onVerifyPayment }: { order: VendorOrder; updating: boolean; verifying: boolean; onUpdate: (status: Status) => void; onVerifyPayment: () => void }) {
+function OrderCard({ order, updating, verifying, onUpdate, onDecline, onVerifyPayment }: { order: VendorOrder; updating: boolean; verifying: boolean; onUpdate: (status: Status) => void; onDecline: () => void; onVerifyPayment: () => void }) {
   const action = nextStatus[order.status];
   return <View style={styles.card}>
-    <View style={styles.orderHeading}><View style={styles.orderTitle}><Text style={styles.orderNumber}>{order.orderNumber}</Text><Text style={styles.subtitle}>{shortDate(order.createdAt)} · {order.customer.name || "Customer"}</Text></View><View style={styles.statusPill}><Text style={styles.statusText}>{order.status.replaceAll("_", " ")}</Text></View></View>
+    <View style={styles.orderHeading}><View style={styles.orderTitle}><Text style={styles.orderNumber}>{order.orderNumber}</Text><Text style={styles.subtitle}>{shortDate(order.createdAt)} · {order.customer.name || "Customer"}</Text><Text style={styles.subtitle}>{order.customer.phone || order.customer.email || "No customer contact"}</Text></View><View style={styles.statusPill}><Text style={styles.statusText}>{order.status === "CANCELLATION_REVIEW" ? "ADMIN REVIEW" : order.status.replaceAll("_", " ")}</Text></View></View>
     {order.items.map((item) => {
       const image = item.product.images[0] ? optimizedImageUrl(item.product.images[0], 120) : null;
       return <View key={item.id} style={styles.itemRow}>{image ? <Image alt={item.product.name} source={{ uri: image }} style={styles.thumb}/> : <View style={styles.thumbPlaceholder}><Ionicons name="shirt-outline" size={18} color={colors.inkMuted}/></View>}<Text numberOfLines={2} style={styles.itemName}>{item.product.name}</Text><Text style={styles.quantity}>×{item.quantity}</Text></View>;
     })}
+    <View style={styles.orderMeta}><Text style={styles.subtitle}>{order.paymentMethod} · {order.paymentStatus}</Text><Text numberOfLines={2} style={styles.subtitle}>{[order.deliveryAddress?.line1, order.deliveryAddress?.district, order.deliveryAddress?.zone, order.deliveryAddress?.pincode].filter(Boolean).join(", ") || "Delivery address unavailable"}</Text></View>
     {order.paymentMethod === "SHOP_QR" ? <View style={styles.paymentBox}><Text style={styles.paymentTitle}>Shop QR transfer · {order.paymentStatus}</Text><Text style={styles.paymentReference}>Reference: {order.paymentReference || "Not provided"}</Text>{order.paymentStatus === "PENDING" && order.paymentReference ? <Pressable accessibilityRole="button" disabled={verifying} onPress={onVerifyPayment} style={[styles.verifyButton, verifying && styles.disabled]}><Ionicons name="checkmark-circle-outline" size={17} color={colors.ink}/><Text style={styles.actionText}>{verifying ? "Verifying..." : "Confirm payment received"}</Text></Pressable> : null}</View> : null}
-    <View style={styles.cardFooter}><View><Text style={styles.subtitle}>Order total</Text><Text style={styles.total}>{money(order.totalAmount)}</Text></View>{action && action.status === "RECEIVED" ? <View style={styles.acceptActions}><SwipeAccept disabled={updating} onAccept={() => onUpdate(action.status)}/><Pressable accessibilityRole="button" disabled={updating} onPress={() => onUpdate(action.status)} style={[styles.actionButton, updating && styles.disabled]}><Text style={styles.actionText}>{updating ? "Updating..." : "Tap to accept"}</Text><Ionicons name="arrow-forward" size={16} color={colors.ink}/></Pressable></View> : action ? <Pressable accessibilityRole="button" disabled={updating} onPress={() => onUpdate(action.status)} style={[styles.actionButton, updating && styles.disabled]}><Text style={styles.actionText}>{updating ? "Updating..." : action.label}</Text><Ionicons name="arrow-forward" size={16} color={colors.ink}/></Pressable> : <Text style={styles.subtitle}>No action needed</Text>}</View>
+    <View style={styles.cardFooter}><View><Text style={styles.subtitle}>Order total</Text><Text style={styles.total}>{money(order.totalAmount)}</Text></View>{action && action.status === "RECEIVED" ? <View style={styles.acceptActions}><SwipeAccept disabled={updating} onAccept={() => onUpdate(action.status)}/><Pressable accessibilityRole="button" disabled={updating} onPress={() => onUpdate(action.status)} style={[styles.actionButton, updating && styles.disabled]}><Text style={styles.actionText}>{updating ? "Updating..." : "Tap to accept"}</Text><Ionicons name="arrow-forward" size={16} color={colors.ink}/></Pressable><Pressable accessibilityRole="button" disabled={updating} onPress={onDecline} style={styles.declineSmall}><Text style={styles.declineSmallText}>Decline</Text></Pressable></View> : action ? <Pressable accessibilityRole="button" disabled={updating} onPress={() => onUpdate(action.status)} style={[styles.actionButton, updating && styles.disabled]}><Text style={styles.actionText}>{updating ? "Updating..." : action.label}</Text><Ionicons name="arrow-forward" size={16} color={colors.ink}/></Pressable> : <Text style={styles.subtitle}>{order.status === "CANCELLATION_REVIEW" ? "Waiting for FitBazar admin review" : "No action needed"}</Text>}</View>
     <OrderPaymentQr order={order}/>
   </View>;
 }
@@ -181,6 +204,22 @@ const styles = StyleSheet.create({
   paymentReference: { color: colors.inkMuted, fontSize: 12 },
   verifyButton: { minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: radius.sm, backgroundColor: colors.gold, paddingHorizontal: 12 },
   disabled: { opacity: 0.6 },
+  orderMeta: { gap: 3, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.sm },
+  declineSmall: { minHeight: 38, alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.danger, borderRadius: radius.sm, paddingHorizontal: 12 },
+  declineSmallText: { color: colors.danger, fontSize: 12, fontWeight: "900" },
+  modalBackdrop: { flex: 1, justifyContent: "center", padding: spacing.lg, backgroundColor: "rgba(10, 17, 31, 0.58)" },
+  modalCard: { gap: spacing.md, borderRadius: radius.md, backgroundColor: colors.surface, padding: spacing.lg },
+  modalTitle: { color: colors.ink, fontSize: 18, fontWeight: "900" },
+  reasonList: { gap: 7 },
+  reasonOption: { minHeight: 42, flexDirection: "row", alignItems: "center", gap: 9, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 10 },
+  reasonOptionSelected: { borderColor: colors.goldDark, backgroundColor: colors.mist },
+  reasonText: { color: colors.ink, fontSize: 12, fontWeight: "700" },
+  reasonInput: { minHeight: 82, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, padding: spacing.sm, color: colors.ink, textAlignVertical: "top" },
+  modalActions: { flexDirection: "row", justifyContent: "flex-end", gap: spacing.sm },
+  cancelButton: { minHeight: 42, justifyContent: "center", paddingHorizontal: 12 },
+  cancelButtonText: { color: colors.inkMuted, fontSize: 12, fontWeight: "800" },
+  declineButton: { minHeight: 42, alignItems: "center", justifyContent: "center", borderRadius: radius.sm, backgroundColor: colors.ink, paddingHorizontal: 14 },
+  declineButtonText: { color: colors.surface, fontSize: 12, fontWeight: "900" },
   empty: { alignItems: "center", gap: spacing.sm, borderRadius: radius.md, backgroundColor: colors.surface, padding: spacing.xl },
   emptyTitle: { color: colors.ink, fontSize: 16, fontWeight: "900" },
   link: { color: colors.goldDark, fontWeight: "900" },

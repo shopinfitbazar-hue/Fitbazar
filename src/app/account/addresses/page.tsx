@@ -7,6 +7,7 @@ import Link from "next/link";
 import { MapPin, Plus, Edit2, Trash2, X, Check } from "lucide-react";
 import { useToast } from "@/lib/ToastContext";
 import { useLanguage } from "@/lib/LanguageContext";
+import { PhoneNumberInput } from "@/components/ui/PhoneNumberInput";
 
 interface Address {
   id: string;
@@ -231,8 +232,7 @@ export default function AddressesPage() {
               </div>
 
               <div>
-                <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">{t("phone_number")}</label>
-                <input value={formData.phone} onChange={(event) => setFormData({ ...formData, phone: event.target.value })} required placeholder={t("phone_example")} />
+                <PhoneNumberInput id="address-phone" label={t("phone_number")} value={formData.phone} onChange={(phone) => setFormData((current) => ({ ...current, phone }))} required placeholder={t("phone_example")} />
               </div>
 
               <div>

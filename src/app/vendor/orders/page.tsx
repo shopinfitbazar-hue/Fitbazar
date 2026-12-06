@@ -14,6 +14,8 @@ type VendorOrder = {
   orderNumber: string;
   totalAmount: number;
   status: string;
+  paymentMethod: string;
+  paymentStatus: string;
   createdAt: string;
   deliveryAddress: {
     line1?: string;
@@ -45,7 +47,15 @@ type VendorOrdersResponse = {
   };
 };
 
-const statusFilterOptions = ["PENDING", "RECEIVED", "PACKED", "HANDED_TO_DELIVERY", "DELIVERED", "CANCELLED", "DISPUTED"];
+const statusFilterOptions = ["PENDING", "CANCELLATION_REVIEW", "RECEIVED", "PACKED", "HANDED_TO_DELIVERY", "DELIVERED", "CANCELLED", "DISPUTED"];
+const declineReasons = [
+  ["PRODUCT_OUT_OF_STOCK", "Product out of stock"],
+  ["PRODUCT_UNAVAILABLE", "Product unavailable"],
+  ["INCORRECT_LISTING", "Incorrect product listing"],
+  ["UNABLE_TO_FULFIL", "Unable to fulfil"],
+  ["DELIVERY_UNAVAILABLE", "Delivery unavailable"],
+  ["OTHER", "Other"],
+] as const;
 const vendorStatusTransitions: Record<string, string[]> = {
   PENDING: ["RECEIVED"],
   RECEIVED: ["PACKED"],
@@ -75,6 +85,9 @@ export default function VendorOrdersPage() {
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [statusFilter, setStatusFilter] = useState("ALL");
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
+  const [declineOrderId, setDeclineOrderId] = useState<string | null>(null);
+  const [declineReasonCode, setDeclineReasonCode] = useState<string>(declineReasons[0][0]);
+  const [declineNote, setDeclineNote] = useState("");
   const [vendorMeta, setVendorMeta] = useState<VendorOrdersResponse["vendor"] | null>(null);
 
   useEffect(() => {
@@ -96,6 +109,7 @@ export default function VendorOrdersPage() {
     () => (status: string) => {
       switch (status) {
         case "PENDING": return { icon: Clock, color: "text-fb-orange bg-[var(--amber-bg)]", label: t("pending") };
+        case "CANCELLATION_REVIEW": return { icon: Clock, color: "text-fb-orange bg-[var(--amber-bg)]", label: "Admin review" };
         case "RECEIVED": return { icon: Package, color: "text-text-secondary bg-[var(--bg-surface)]", label: t("received") };
         case "PACKED": return { icon: Package, color: "text-fb-pink bg-fb-pink-bg", label: t("packed") };
         case "HANDED_TO_DELIVERY": return { icon: Truck, color: "text-fb-pink bg-fb-pink-bg", label: t("in_transit") };
@@ -128,6 +142,29 @@ export default function VendorOrdersPage() {
     } finally {
       setBusy(v => ({...v,[orderId]:false}));
       setSwipes(v => ({...v,[orderId]:0}));
+    }
+  };
+
+  const submitDecline = async () => {
+    if (!declineOrderId || busy[declineOrderId] || (declineReasonCode === "OTHER" && declineNote.trim().length < 5)) return;
+    const id = declineOrderId;
+    setBusy((current) => ({ ...current, [id]: true }));
+    setFeedback((current) => ({ ...current, [id]: "" }));
+    try {
+      const response = await fetch(`/api/vendor/orders/${encodeURIComponent(id)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "DECLINE", reasonCode: declineReasonCode, reason: declineNote.trim() }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || "Could not submit this request.");
+      setOrders((current) => current.map((order) => order.id === id ? { ...order, status: "CANCELLATION_REVIEW" } : order));
+      setDeclineOrderId(null);
+      setDeclineNote("");
+    } catch (error) {
+      setFeedback((current) => ({ ...current, [id]: error instanceof Error ? error.message : "Try again." }));
+    } finally {
+      setBusy((current) => ({ ...current, [id]: false }));
     }
   };
 
@@ -212,7 +249,9 @@ export default function VendorOrdersPage() {
                       onKeyUp={event => { if(Number(event.currentTarget.value) === 100) void updateOrderStatus(order.id,"RECEIVED"); }} />
                   </label>
                   <button className="inline-flex min-h-11 items-center gap-2 rounded-md bg-[#f4cf87] px-4 font-semibold text-[#101827] disabled:opacity-60" disabled={busy[order.id]} onClick={() => void updateOrderStatus(order.id,"RECEIVED")}><CheckCircle size={17} aria-hidden />{lang === "ne" ? "स्वीकार गर्नुहोस्" : "Accept request"}</button>
+                  <button type="button" className="inline-flex min-h-11 items-center gap-2 rounded-md border border-red-300 px-4 font-semibold text-red-700 disabled:opacity-60" disabled={busy[order.id]} onClick={() => { setDeclineOrderId(order.id); setDeclineReasonCode(declineReasons[0][0]); setDeclineNote(""); }}><XCircle size={17} aria-hidden />Decline request</button>
                 </div>}
+                {order.status === "CANCELLATION_REVIEW" ? <p className="mx-5 mb-4 rounded-md bg-[var(--amber-bg)] p-3 text-sm text-text-secondary">Your decline request is with FitBazar admin. This order is not cancelled yet.</p> : null}
                 {feedback[order.id] && <p role="alert" className="mx-5 mb-3 text-sm">{feedback[order.id]}</p>}
                 {selectedOrder === order.id ? (
                   <div className="border-t border-border-light bg-[var(--bg-surface)] p-6">
@@ -224,6 +263,7 @@ export default function VendorOrdersPage() {
                         <p className="text-sm text-text-secondary"><span className="text-text-muted">{t("name")}:</span> {order.customer.name || t("customer")}</p>
                         <p className="text-sm text-text-secondary"><span className="text-text-muted">{t("phone_number")}:</span> {order.customer.phone || t("not_available")}</p>
                         <p className="text-sm text-text-secondary"><span className="text-text-muted">{t("address")}:</span> {[order.deliveryAddress?.line1, order.deliveryAddress?.district, order.deliveryAddress?.zone, order.deliveryAddress?.pincode].filter(Boolean).join(", ")}</p>
+                        <p className="text-sm text-text-secondary"><span className="text-text-muted">Payment:</span> {order.paymentMethod} · {order.paymentStatus}</p>
                       </div>
 
                       <div>
@@ -258,6 +298,7 @@ export default function VendorOrdersPage() {
             <p className="text-text-muted">{t("adjust_search_filters")}</p>
           </div>
         ) : null}
+        {declineOrderId ? <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setDeclineOrderId(null); }}><section role="dialog" aria-modal="true" aria-labelledby="decline-title" className="w-full max-w-lg rounded-lg bg-card p-5 shadow-xl"><h2 id="decline-title" className="text-lg font-bold text-text-primary">Request order cancellation</h2><p className="mt-1 text-sm text-text-muted">FitBazar admin reviews this request. The customer will not see the order as cancelled until a decision is made.</p><label className="mt-4 block text-sm font-semibold text-text-primary">Reason<select className="mt-2 w-full" value={declineReasonCode} onChange={(event) => setDeclineReasonCode(event.target.value)}>{declineReasons.map(([value,label]) => <option key={value} value={value}>{label}</option>)}</select></label>{declineReasonCode === "OTHER" ? <label className="mt-3 block text-sm font-semibold text-text-primary">Explanation<textarea className="mt-2 min-h-24 w-full resize-y" maxLength={500} value={declineNote} onChange={(event) => setDeclineNote(event.target.value)} required placeholder="Explain why you cannot fulfil this order" /></label> : null}<div className="mt-5 flex justify-end gap-2"><button type="button" className="btn-ghost" onClick={() => setDeclineOrderId(null)}>Keep order</button><button type="button" className="btn-primary" disabled={busy[declineOrderId] || (declineReasonCode === "OTHER" && declineNote.trim().length < 5)} onClick={() => void submitDecline()}>{busy[declineOrderId] ? "Sending..." : "Send for review"}</button></div></section></div> : null}
         </section>
       </div>
     </main>

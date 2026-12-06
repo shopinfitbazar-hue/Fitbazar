@@ -37,9 +37,11 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const q = getAdminSearch(searchParams);
+    const archived = searchParams.get("archived") === "true";
     const { page, pageSize, skip, take } = getAdminPagination(searchParams);
-    const where = q
-      ? {
+    const where = {
+      archivedAt: archived ? { not: null } : null,
+      ...(q ? {
           OR: [
             { name: { contains: q, mode: "insensitive" as const } },
             { slug: { contains: q, mode: "insensitive" as const } },
@@ -47,8 +49,8 @@ export async function GET(request: Request) {
             { homepageSlot: { contains: q, mode: "insensitive" as const } },
             { vendor: { shopName: { contains: q, mode: "insensitive" as const } } },
           ],
-        }
-      : undefined;
+        } : {}),
+    };
 
     const includeVendor = {
       vendor: {
@@ -69,9 +71,9 @@ export async function GET(request: Request) {
         take,
       }),
       prisma.product.count({ where }),
-      prisma.product.count({ where: { status: "DRAFT" } }),
+      prisma.product.count({ where: { status: "DRAFT", archivedAt: null } }),
       prisma.product.findMany({
-        where: { status: "DRAFT" },
+        where: { status: "DRAFT", archivedAt: null },
         include: includeVendor,
         orderBy: { createdAt: "asc" },
         take: 8,

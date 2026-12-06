@@ -29,7 +29,9 @@ interface OrderListItem {
   id: string;
   orderNumber: string;
   status: string;
+  statusHistory?: Array<{ action: string; reason: string | null; createdAt: string }>;
   paymentMethod: string;
+  paymentStatus: string;
   totalAmount: number;
   createdAt: string;
   deliveryAddress?: DeliveryAddress;
@@ -64,6 +66,7 @@ const statusConfig = {
   PACKED: { icon: Package2, color: "text-fb-orange", label: "packed", bgColor: "bg-[var(--amber-bg)]" },
   RECEIVED: { icon: Clock, color: "text-text-secondary", label: "received", bgColor: "bg-[var(--bg-surface)]" },
   PENDING: { icon: Clock, color: "text-text-secondary", label: "pending", bgColor: "bg-[var(--bg-surface)]" },
+  CANCELLATION_REVIEW: { icon: Clock, color: "text-fb-orange", label: "processing", bgColor: "bg-[var(--amber-bg)]" },
   CANCELLED: { icon: XCircle, color: "text-fb-pink", label: "cancelled", bgColor: "bg-fb-pink-bg" },
   DISPUTED: { icon: XCircle, color: "text-fb-orange", label: "disputed", bgColor: "bg-[var(--amber-bg)]" },
 };
@@ -343,22 +346,28 @@ export default function OrdersPage() {
   };
 
   useEffect(() => {
-    async function loadOrders() {
-      setLoading(true);
+    let shouldPoll = true;
+    async function loadOrders(background = false) {
+      if (!background) setLoading(true);
       try {
         const response = await fetch("/api/orders", { cache: "no-store" });
         const data = await response.json();
         if (response.ok) {
-          setOrders(data.orders || []);
+          const nextOrders = (data.orders || []) as OrderListItem[];
+          shouldPoll = nextOrders.some((order) => ["PENDING", "RECEIVED", "PACKED", "HANDED_TO_DELIVERY", "CANCELLATION_REVIEW", "DISPUTED"].includes(order.status));
+          setOrders(nextOrders);
         } else {
           setOrders([]);
+          shouldPoll = false;
         }
       } finally {
-        setLoading(false);
+        if (!background) setLoading(false);
       }
     }
 
     void loadOrders();
+    const timer = window.setInterval(() => { if (shouldPoll) void loadOrders(true); }, 20_000);
+    return () => window.clearInterval(timer);
   }, []);
 
   useEffect(() => {
@@ -441,6 +450,8 @@ export default function OrdersPage() {
                           {new Date(order.createdAt).toLocaleDateString("en-NP")} • {order.items.length} {t("items_label")} • {order.paymentMethod}
                         </p>
                         <p className="mt-1 text-[13px] text-text-muted">{t("vendor")}: {order.vendor.shopName}</p>
+                        {order.status === "CANCELLATION_REVIEW" ? <p className="mt-2 rounded-md bg-[var(--amber-bg)] p-2 text-sm text-text-secondary">Your order is being reviewed by FitBazar. It is not cancelled yet.</p> : null}
+                        {order.status === "CANCELLED" ? <p className="mt-2 rounded-md bg-fb-pink-bg p-2 text-sm text-text-secondary">{order.statusHistory?.find((event) => event.action === "CANCELLATION_APPROVED" || event.action === "ADMIN_CANCELLED")?.reason ? `Reason: ${order.statusHistory.find((event) => event.action === "CANCELLATION_APPROVED" || event.action === "ADMIN_CANCELLED")?.reason}` : "This order was cancelled."}{order.paymentStatus === "REFUND_PENDING" ? " Refund processing is pending." : ""}</p> : null}
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-3 md:justify-end">
                         <p className="text-[20px] font-bold text-text-primary">{formatPriceNpr(order.totalAmount)}</p>

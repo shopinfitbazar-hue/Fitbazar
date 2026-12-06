@@ -258,7 +258,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 
       const products = await tx.product.updateMany({
         where: { vendorId: id },
-        data: { status: "HIDDEN", isActive: false },
+        data: { status: "HIDDEN", isActive: false, archivedAt: new Date() },
       });
       const ordersRetained = await tx.order.count({ where: { vendorId: id } });
       await tx.vendor.update({
@@ -297,5 +297,36 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   } catch (error) {
     console.error("Error removing vendor:", error);
     return NextResponse.json({ error: "Failed to remove vendor." }, { status: 500 });
+  }
+}
+
+export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const auth = await requireAdminSession();
+    if ("error" in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
+    }
+    const { id } = await params;
+    const vendor = await prisma.vendor.findUnique({ where: { id }, select: { id: true, shopName: true, deletedAt: true } });
+    if (!vendor) return NextResponse.json({ error: "Vendor not found." }, { status: 404 });
+    if (!vendor.deletedAt) return NextResponse.json({ error: "Vendor is already active." }, { status: 409 });
+
+    await prisma.$transaction([
+      prisma.vendor.update({ where: { id }, data: { deletedAt: null, isSuspended: false, isApproved: false, isPartnered: false, isTopShop: false, partnerStatus: "NONE" } }),
+      prisma.adminActionLog.create({
+        data: {
+          actorUserId: auth.session.user.id,
+          action: "VENDOR_RESTORED",
+          entityType: "VENDOR",
+          entityId: id,
+          details: { shopName: vendor.shopName, requiresReapproval: true, productsRemainHidden: true },
+        },
+      }),
+    ]);
+    revalidateStorefrontCache();
+    return NextResponse.json({ success: true, requiresReapproval: true });
+  } catch (error) {
+    console.error("Error restoring vendor:", error);
+    return NextResponse.json({ error: "Could not restore vendor." }, { status: 500 });
   }
 }

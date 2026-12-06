@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/EmptyState";
 import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
 import { Screen } from "@/components/Screen";
+import { PhoneNumberInput } from "@/components/PhoneNumberInput";
 import { useAuthStore } from "@/state/auth";
 import { colors, radius, spacing } from "@/styles/theme";
 import { money } from "@/utils/format";
@@ -185,7 +186,7 @@ export default function CheckoutScreen() {
       <Text style={styles.title}>Checkout</Text>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Shipping Address</Text>
-        {(["name", "phone", "line1", "district", "zone", "pincode"] as const).map((field) => <TextInput key={field} onChangeText={(value) => setAddress((current) => ({ ...current, [field]: value }))} placeholder={field === "line1" ? "Street address" : field[0].toUpperCase() + field.slice(1)} placeholderTextColor={colors.inkMuted} style={styles.input} value={address[field]} />)}
+        {(["name", "phone", "line1", "district", "zone", "pincode"] as const).map((field) => field === "phone" ? <PhoneNumberInput key={field} value={address.phone} onChange={(phone) => setAddress((current) => ({ ...current, phone }))} /> : <TextInput key={field} onChangeText={(value) => setAddress((current) => ({ ...current, [field]: value }))} placeholder={field === "line1" ? "Street address" : field[0].toUpperCase() + field.slice(1)} placeholderTextColor={colors.inkMuted} style={styles.input} value={address[field]} />)}
       </View>
       <View style={styles.section}>
         <Text style={styles.sectionTitle}>Shipping Method</Text>

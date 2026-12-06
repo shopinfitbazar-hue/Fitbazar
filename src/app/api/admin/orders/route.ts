@@ -62,6 +62,12 @@ export async function GET(request: Request) {
               },
             },
           },
+          statusHistory: {
+            where: { action: "VENDOR_DECLINED" },
+            orderBy: { createdAt: "desc" },
+            take: 1,
+            select: { actorRole: true, reason: true, createdAt: true },
+          },
         },
         orderBy: { createdAt: "desc" },
         skip,

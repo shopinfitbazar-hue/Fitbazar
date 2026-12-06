@@ -8,6 +8,7 @@ import Footer from "@/components/Footer";
 import Link from "next/link";
 import { Banknote, CheckCircle2, CreditCard, Landmark, MapPin, QrCode, ShieldCheck, Smartphone, Truck, Wallet } from "lucide-react";
 import SmartImage from "@/components/ui/SmartImage";
+import { PhoneNumberInput } from "@/components/ui/PhoneNumberInput";
 import { useCart } from "@/lib/cart";
 import { formatPriceNpr } from "@/lib/catalog";
 import { useToast } from "@/lib/ToastContext";
@@ -16,7 +17,20 @@ import type { SupportedPaymentMethod } from "@/lib/payment-types";
 import { getDeliveryMessage } from "@/lib/pincode";
 
 const zones = ["Kathmandu"];
-const supportedCheckoutPaymentIds: SupportedPaymentMethod[] = ["COD", "ESEWA", "KHALTI", "CONNECTIPS", "FONEPAY", "LOCAL_CARD"];
+const supportedCheckoutPaymentIds: SupportedPaymentMethod[] = ["COD", "SHOP_QR", "ESEWA", "KHALTI", "CONNECTIPS", "FONEPAY", "LOCAL_CARD"];
+
+type ShopQrPreview = {
+  grandTotal: number;
+  vendors: Array<{
+    vendorId: string;
+    vendorName: string;
+    paymentQr: string;
+    itemSubtotal: number;
+    couponDiscount: number;
+    shippingAmount: number;
+    totalAmount: number;
+  }>;
+};
 
 function isCheckoutPaymentId(value: string): value is SupportedPaymentMethod {
   return supportedCheckoutPaymentIds.includes(value as SupportedPaymentMethod);
@@ -56,6 +70,10 @@ function CheckoutPageInner() {
     LOCAL_CARD: true,
     SHOP_QR: false,
   });
+  const [shopQrPreview, setShopQrPreview] = useState<ShopQrPreview | null>(null);
+  const [shopQrPreviewLoading, setShopQrPreviewLoading] = useState(false);
+  const [shopQrPreviewError, setShopQrPreviewError] = useState("");
+  const [paymentReferences, setPaymentReferences] = useState<Record<string, string>>({});
   const accountRole = session?.user?.role;
 
   const deliveryOptions = useMemo(
@@ -70,6 +88,7 @@ function CheckoutPageInner() {
   const paymentMethods = useMemo(
     () => [
       { id: "COD", name: "Cash on Delivery", description: "Pay after your package reaches you.", icon: Banknote, recommended: true },
+      { id: "SHOP_QR", name: "Pay shops by QR", description: "Scan each shop's payment QR and submit its transfer reference.", icon: QrCode },
       { id: "ESEWA", name: "eSewa", description: t("pay_via_esewa"), icon: Smartphone },
       { id: "KHALTI", name: "Khalti", description: t("digital_wallet"), icon: Wallet },
       { id: "FONEPAY", name: "Fonepay", description: t("pay_via_fonepay"), icon: QrCode },
@@ -110,9 +129,9 @@ function CheckoutPageInner() {
         if (paymentsResponse.ok) {
           const paymentConfig = await paymentsResponse.json();
           if (paymentConfig.methods) {
-            setAvailablePayments(paymentConfig.methods);
+            setAvailablePayments((current) => ({ ...paymentConfig.methods, SHOP_QR: current.SHOP_QR }));
             setSelectedPayment((current) => {
-              if (paymentConfig.methods[current]) {
+              if (current === "SHOP_QR" || paymentConfig.methods[current]) {
                 return current;
               }
 
@@ -150,6 +169,72 @@ function CheckoutPageInner() {
     void validateCoupon();
   }, [searchParams, total]);
 
+  const qrAddressReady = Boolean(
+    formData.name.trim() && formData.phone.trim() && formData.address.trim() &&
+    formData.zone === "Kathmandu" && formData.district.trim().toLowerCase() === "kathmandu" &&
+    getDeliveryMessage(formData.pincode).ok,
+  );
+
+  useEffect(() => {
+    if (!items.length || !qrAddressReady) {
+      setShopQrPreview(null);
+      setShopQrPreviewError("");
+      setShopQrPreviewLoading(false);
+      setAvailablePayments((current) => ({ ...current, SHOP_QR: false }));
+      setSelectedPayment((current) => current === "SHOP_QR" ? "COD" : current);
+      setPaymentReferences({});
+      return;
+    }
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(async () => {
+      setShopQrPreviewLoading(true);
+      setShopQrPreview(null);
+      setShopQrPreviewError("");
+      setAvailablePayments((current) => ({ ...current, SHOP_QR: false }));
+      setSelectedPayment((current) => current === "SHOP_QR" ? "COD" : current);
+      try {
+        const response = await fetch("/api/payments/qr-preview", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            items: items.map((item) => ({ productId: item.productId, quantity: item.quantity, size: item.size, color: item.color })),
+            address: {
+              name: formData.name,
+              phone: formData.phone,
+              email: formData.email,
+              line1: `${formData.address}${formData.landmark ? `, ${formData.landmark}` : ""}`,
+              zone: formData.zone,
+              district: formData.district,
+              pincode: formData.pincode,
+            },
+            couponCode: appliedCoupon || undefined,
+            deliveryMethod: selectedDelivery,
+          }),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "Shop QR payment is unavailable for this cart.");
+        if (!controller.signal.aborted) {
+          setShopQrPreview(data as ShopQrPreview);
+          setAvailablePayments((current) => ({ ...current, SHOP_QR: Boolean(data.vendors?.length) }));
+          setPaymentReferences({});
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setShopQrPreviewError(error instanceof Error ? error.message : "Shop QR payment is unavailable for this cart.");
+        }
+      } finally {
+        if (!controller.signal.aborted) setShopQrPreviewLoading(false);
+      }
+    }, 300);
+
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [appliedCoupon, formData.address, formData.district, formData.email, formData.landmark, formData.name, formData.phone, formData.pincode, formData.zone, items, qrAddressReady, selectedDelivery]);
+
   useEffect(() => {
     if (searchParams?.get("paymentCanceled") === "1") {
       addToast(t("payment_cancelled"), "info");
@@ -162,6 +247,11 @@ function CheckoutPageInner() {
   );
   const shipping = total >= freeDeliveryThreshold ? 0 : selectedDeliveryOption.price;
   const grandTotal = total - couponDiscount + shipping;
+  const shopQrShipping = shopQrPreview?.vendors.reduce((sum, vendor) => sum + vendor.shippingAmount, 0) ?? shipping;
+  const shopQrDiscount = shopQrPreview?.vendors.reduce((sum, vendor) => sum + vendor.couponDiscount, 0) ?? couponDiscount;
+  const displayTotal = selectedPayment === "SHOP_QR" && shopQrPreview ? shopQrPreview.grandTotal : grandTotal;
+  const displayShipping = selectedPayment === "SHOP_QR" && shopQrPreview ? shopQrShipping : shipping;
+  const displayDiscount = selectedPayment === "SHOP_QR" && shopQrPreview ? shopQrDiscount : couponDiscount;
   const amountToFreeDelivery = Math.max(0, freeDeliveryThreshold - total);
   const freeDeliveryLine = amountToFreeDelivery
     ? `Add ${formatPriceNpr(amountToFreeDelivery)} more and we cover standard delivery.`
@@ -205,6 +295,16 @@ function CheckoutPageInner() {
       addToast(t("selected_payment_unavailable"), "error");
       return;
     }
+    if (selectedPayment === "SHOP_QR") {
+      if (!shopQrPreview?.vendors.length) {
+        addToast("Shop QR payment is not available for every shop in this cart.", "error");
+        return;
+      }
+      if (shopQrPreview.vendors.some((vendor) => (paymentReferences[vendor.vendorId] || "").trim().length < 4)) {
+        addToast("Enter each shop's bank or wallet reference after paying.", "error");
+        return;
+      }
+    }
 
     setIsProcessing(true);
 
@@ -231,6 +331,7 @@ function CheckoutPageInner() {
             pincode: formData.pincode,
           },
           paymentMethod: selectedPayment,
+          ...(selectedPayment === "SHOP_QR" ? { paymentReferences } : {}),
           deliveryMethod: selectedDelivery,
           couponCode: appliedCoupon || undefined,
           idempotencyKey: checkoutKeyRef.current,
@@ -409,8 +510,7 @@ function CheckoutPageInner() {
                   </div>
 
                   <div>
-                    <label className="mb-2 block text-[12px] font-semibold uppercase tracking-[1px] text-text-muted">{t("phone_number")}</label>
-                    <input type="tel" name="phone" value={formData.phone} onChange={handleInputChange} required placeholder={t("phone_example")} />
+                    <PhoneNumberInput id="checkout-phone" label={t("phone_number")} value={formData.phone} onChange={(phone) => setFormData((current) => ({ ...current, phone }))} required placeholder={t("phone_example")} />
                   </div>
 
                   <div>
@@ -504,7 +604,7 @@ function CheckoutPageInner() {
                 </div>
 
                 <div className="grid gap-3">
-                  {paymentMethods.map((method) => {
+                  {paymentMethods.filter((method) => method.id !== "SHOP_QR" || !qrAddressReady || shopQrPreviewLoading || Boolean(shopQrPreview?.vendors.length)).map((method) => {
                     const Icon = method.icon;
                     const supportedPaymentId = isCheckoutPaymentId(method.id) ? method.id : null;
                     const isEnabled = supportedPaymentId ? availablePayments[supportedPaymentId] : false;
@@ -552,12 +652,21 @@ function CheckoutPageInner() {
                         <p className="mt-1 text-[13px] leading-5 text-text-muted">{method.description}</p>
                       </div>
                       <span className={`text-right text-[12px] font-semibold ${disabled ? "text-text-muted" : "text-success"}`}>
-                        {disabled ? "Setup soon" : method.recommended ? "Pay later" : "Online"}
+                        {disabled ? method.id === "SHOP_QR" ? (shopQrPreviewLoading ? "Checking shops" : qrAddressReady && shopQrPreviewError ? "Unavailable" : "Add address first") : "Setup soon" : method.recommended ? "Pay later" : method.id === "SHOP_QR" ? "Pay each shop" : "Online"}
                       </span>
                     </label>
                     );
                   })}
                 </div>
+                {shopQrPreviewLoading ? <p role="status" className="mt-3 text-[12px] text-text-muted">Checking that every shop supports QR payment…</p> : null}
+                {!shopQrPreviewLoading && qrAddressReady && shopQrPreviewError ? <p className="mt-3 rounded-[6px] bg-[var(--amber-bg)] p-3 text-[12px] text-text-secondary">Shop QR is unavailable for this cart. Choose another payment method.</p> : null}
+                {selectedPayment === "SHOP_QR" && shopQrPreview ? <div className="mt-4 space-y-3 rounded-[8px] border border-border-light bg-[var(--bg-surface)] p-4">
+                  <div><h3 className="font-semibold text-text-primary">Pay each shop directly</h3><p className="mt-1 text-[12px] leading-5 text-text-muted">Scan the QR for each shop. Enter the bank or wallet reference for each transfer; each order is sent only to its own shop.</p></div>
+                  {shopQrPreview.vendors.map((vendor) => <div key={vendor.vendorId} className="grid gap-3 rounded-[8px] border border-border-light bg-card p-4 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-center">
+                    <div className="relative mx-auto h-36 w-36 overflow-hidden rounded-[6px] bg-white p-2 sm:mx-0"><SmartImage src={vendor.paymentQr} alt={`${vendor.vendorName} payment QR`} fill className="object-contain" /></div>
+                    <div className="min-w-0"><h4 className="font-semibold text-text-primary">{vendor.vendorName}</h4><p className="mt-1 text-[13px] text-text-muted">Transfer amount <strong className="text-text-primary">{formatPriceNpr(vendor.totalAmount)}</strong></p><label className="mt-3 block text-[12px] font-semibold text-text-secondary">Transaction reference<input type="text" value={paymentReferences[vendor.vendorId] || ""} onChange={(event) => setPaymentReferences((current) => ({ ...current, [vendor.vendorId]: event.target.value }))} maxLength={120} autoComplete="off" placeholder="Bank or wallet reference" className="mt-1" /></label></div>
+                  </div>)}
+                </div> : null}
               </div>
             </div>
 
@@ -587,21 +696,21 @@ function CheckoutPageInner() {
                   </div>
                   <div className="flex justify-between text-[14px]">
                     <span className="text-text-muted">{t("coupon_discount")}</span>
-                    <span className="text-success">- {formatPriceNpr(couponDiscount)}</span>
+                    <span className="text-success">- {formatPriceNpr(displayDiscount)}</span>
                   </div>
                   <div className="flex justify-between text-[14px]">
                     <span className="text-text-muted">{t("shipping")} ({selectedDeliveryOption.name})</span>
-                    <span>{shipping === 0 ? "Delivery on us" : formatPriceNpr(shipping)}</span>
+                    <span>{displayShipping === 0 ? "Delivery on us" : formatPriceNpr(displayShipping)}</span>
                   </div>
                 </div>
 
                 <div className="mb-6 flex justify-between border-t border-border-light pt-4 text-[16px] font-bold text-text-primary">
                   <span>{t("total")}</span>
-                  <span>{formatPriceNpr(grandTotal)}</span>
+                  <span>{formatPriceNpr(displayTotal)}</span>
                 </div>
 
                 <button type="submit" disabled={isProcessing} className="btn-primary flex h-12 w-full items-center justify-center text-[16px] disabled:opacity-70">
-                  {isProcessing ? t("placing_order") : t("place_order")}
+                  {isProcessing ? t("placing_order") : selectedPayment === "SHOP_QR" ? "Submit QR payment" : t("place_order")}
                 </button>
                 {appliedCoupon ? <p className="mt-3 text-[12px] text-success">{appliedCoupon} {t("applicable_vendor_orders")}</p> : null}
               </div>
@@ -612,10 +721,10 @@ function CheckoutPageInner() {
           <div className="mx-auto flex max-w-site items-center gap-3">
             <div className="min-w-0 flex-1">
               <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-text-muted">{t("total")}</p>
-              <p className="text-[17px] font-bold leading-5 text-text-primary">{formatPriceNpr(grandTotal)}</p>
+              <p className="text-[17px] font-bold leading-5 text-text-primary">{formatPriceNpr(displayTotal)}</p>
             </div>
             <button type="submit" form="checkout-form" disabled={isProcessing} className="btn-primary h-11 shrink-0 px-5 text-[12px] disabled:opacity-70">
-              {isProcessing ? t("placing_order") : t("place_order")}
+              {isProcessing ? t("placing_order") : selectedPayment === "SHOP_QR" ? "Submit QR payment" : t("place_order")}
             </button>
           </div>
         </div>

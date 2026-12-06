@@ -107,15 +107,18 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Shop name is required." }, { status: 400 });
     }
 
-    const [updatedUser, updatedVendor] = await prisma.$transaction([
-      prisma.user.update({
+    const priorPaymentQr = body.paymentQr !== undefined
+      ? await prisma.vendor.findUnique({ where: { id: vendor.id }, select: { paymentQr: true } })
+      : null;
+    const [updatedUser, updatedVendor] = await prisma.$transaction(async (tx) => {
+      const updatedUser = await tx.user.update({
         where: { id: session.user.id },
         data: {
           ...(body.ownerName !== undefined ? { name: body.ownerName.trim() } : {}),
           ...(body.ownerPhone !== undefined ? { phone: body.ownerPhone.trim() } : {}),
         },
-      }),
-      prisma.vendor.update({
+      });
+      const updatedVendor = await tx.vendor.update({
         where: { id: vendor.id },
         data: {
           shopName,
@@ -129,8 +132,20 @@ export async function PUT(request: Request) {
           bankAccount: body.bankAccount?.trim() || null,
           ...(body.paymentQr !== undefined ? { paymentQr: body.paymentQr.trim() || null } : {}),
         },
-      }),
-    ]);
+      });
+      if (body.paymentQr !== undefined && (body.paymentQr.trim() || null) !== (priorPaymentQr?.paymentQr || null)) {
+        await tx.adminActionLog.create({
+          data: {
+            actorUserId: session.user.id,
+            action: "VENDOR_PAYMENT_QR_CHANGED",
+            entityType: "VENDOR",
+            entityId: vendor.id,
+            details: { shopName: updatedVendor.shopName, removed: !body.paymentQr.trim(), actorRole: "VENDOR" },
+          },
+        });
+      }
+      return [updatedUser, updatedVendor] as const;
+    });
 
     revalidateStorefrontCache();
 

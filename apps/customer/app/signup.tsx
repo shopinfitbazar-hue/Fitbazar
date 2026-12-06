@@ -3,6 +3,7 @@ import { Image, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, Tex
 import iconAsset from "../assets/icon.png";
 import { router } from "expo-router";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { PhoneNumberInput } from "@/components/PhoneNumberInput";
 import { Screen } from "@/components/Screen";
 import { useAuthStore } from "@/state/auth";
 import { colors, radius, spacing } from "@/styles/theme";
@@ -33,7 +34,7 @@ export default function SignupScreen() {
         <View style={styles.form}>
           <Field label="Full name" value={name} onChangeText={setName} autoComplete="name" />
           <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" autoComplete="email" keyboardType="email-address" />
-          <Field label="Phone" value={phone} onChangeText={setPhone} autoComplete="tel" keyboardType="phone-pad" />
+          <PhoneNumberInput value={phone} onChange={setPhone} />
           <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry />
           <Field label="Confirm password" value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry />
           {error ? <Text style={styles.error}>{error}</Text> : null}

@@ -5,6 +5,7 @@ import { User } from "lucide-react";
 import CloudinaryImageUploader from "@/components/CloudinaryImageUploader";
 import { useLanguage } from "@/lib/LanguageContext";
 import { useToast } from "@/lib/ToastContext";
+import { PhoneNumberInput } from "@/components/ui/PhoneNumberInput";
 
 type ProfileState = {
   name: string;
@@ -128,11 +129,7 @@ export default function AccountSettingsPage() {
                 <input value={profile.email} disabled className="cursor-not-allowed bg-[var(--bg-surface)]" />
               </div>
               <div>
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("phone_number")}</label>
-                <input
-                  value={profile.phone}
-                  onChange={(event) => setProfile((current) => ({ ...current, phone: event.target.value }))}
-                />
+                <PhoneNumberInput id="profile-phone" label={t("phone_number")} value={profile.phone} onChange={(phone) => setProfile((current) => ({ ...current, phone }))} />
               </div>
               <div>
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("profile_image_url")}</label>

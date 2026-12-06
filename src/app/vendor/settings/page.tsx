@@ -7,6 +7,8 @@ import VendorSidebar from "@/components/VendorSidebar";
 import { useLanguage } from "@/lib/LanguageContext";
 import CloudinaryImageUploader from "@/components/CloudinaryImageUploader";
 import { getQrImageUrl } from "@/lib/media";
+import { PhoneNumberInput } from "@/components/ui/PhoneNumberInput";
+import { Instagram, MessageCircle, Music2 } from "lucide-react";
 
 type VendorSettingsResponse = {
   vendor: {
@@ -131,20 +133,21 @@ export default function VendorSettingsPage() {
           </div>
 
           <div className="mt-4 rounded-[8px] bg-card p-5">
+            <h2 className="mb-3 text-base font-semibold text-text-primary">Shop connections</h2>
             <div className="grid gap-4 md:grid-cols-2">
-              {(["whatsapp", "tiktok", "instagram"] as const).map(field => (
-                <label key={field} className="grid gap-1 text-sm">
-                  {{ whatsapp: "WhatsApp number with country code", tiktok: "TikTok username", instagram: "Instagram username" }[field]}
-                  <input value={form[field]} onChange={event => setForm({ ...form, [field]: event.target.value })} />
-                </label>
-              ))}
+              <div className="rounded-[8px] border border-border-light p-4 md:col-span-2">
+                <div className="mb-3 flex items-center gap-2 text-sm font-semibold text-[#168553]"><MessageCircle size={18} aria-hidden />WhatsApp shop contact</div>
+                <PhoneNumberInput id="vendor-whatsapp" label="WhatsApp number" value={form.whatsapp ? (form.whatsapp.startsWith("+") ? form.whatsapp : `+${form.whatsapp}`) : ""} onChange={(value) => setForm((current) => ({ ...current, whatsapp: value }))} />
+                <p className="mt-2 text-xs text-text-muted">Customers can contact your shop from product listings.</p>
+              </div>
+              <label className="grid content-start gap-2 rounded-[8px] border border-border-light p-4 text-sm font-semibold text-text-primary"><span className="flex items-center gap-2"><Music2 size={18} aria-hidden />TikTok profile</span><span className="font-normal text-text-muted">Username, without @</span><input type="text" autoComplete="url" value={form.tiktok} onChange={event => setForm({ ...form, tiktok: event.target.value.replace(/^@/, "") })} placeholder="yourshop" /><span className="text-[11px] font-normal text-text-muted">{form.tiktok ? `tiktok.com/@${form.tiktok}` : "Your profile link will appear on your shop."}</span></label>
+              <label className="grid content-start gap-2 rounded-[8px] border border-border-light p-4 text-sm font-semibold text-text-primary"><span className="flex items-center gap-2"><Instagram size={18} aria-hidden />Instagram profile</span><span className="font-normal text-text-muted">Username, without @</span><input type="text" autoComplete="url" value={form.instagram} onChange={event => setForm({ ...form, instagram: event.target.value.replace(/^@/, "") })} placeholder="yourshop" /><span className="text-[11px] font-normal text-text-muted">{form.instagram ? `instagram.com/${form.instagram}` : "Your profile link will appear on your shop."}</span></label>
               <div>
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("full_name")}</label>
                 <input value={form.ownerName} onChange={(event) => setForm((current) => ({ ...current, ownerName: event.target.value }))} />
               </div>
               <div>
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("phone_number")}</label>
-                <input value={form.ownerPhone} onChange={(event) => setForm((current) => ({ ...current, ownerPhone: event.target.value }))} />
+                <PhoneNumberInput id="vendor-owner-phone" label={t("phone_number")} value={form.ownerPhone} onChange={(value) => setForm((current) => ({ ...current, ownerPhone: value }))} />
               </div>
               <div>
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("shop_name")}</label>
@@ -183,8 +186,7 @@ export default function VendorSettingsPage() {
                 </div>
               </div>
               <div>
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("shop_phone")}</label>
-                <input value={form.phone} onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))} />
+                <PhoneNumberInput id="vendor-shop-phone" label={t("shop_phone")} value={form.phone} onChange={(value) => setForm((current) => ({ ...current, phone: value }))} />
               </div>
               <div>
                 <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("pan_number")}</label>

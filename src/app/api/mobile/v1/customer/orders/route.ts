@@ -9,7 +9,7 @@ import { prisma } from "@/lib/prisma";
 import { getPublicVendorName, getPublicVendorSlug } from "@/lib/public-vendor-identity";
 import { isDeliveryMethod } from "@/lib/shipping";
 import { logger } from "@/lib/logger";
-import { bankReference } from "@/lib/shop-payment";
+import { normalizeShopQrPaymentReferences } from "@/lib/shop-payment";
 import { getQrImageUrl } from "@/lib/media";
 
 export const dynamic = "force-dynamic";
@@ -28,6 +28,12 @@ export async function GET(request: Request) {
       prisma.order.findMany({
         where,
         include: {
+          statusHistory: {
+            where: { action: { not: "VENDOR_DECLINED" } },
+            orderBy: { createdAt: "desc" },
+            take: 5,
+            select: { action: true, reason: true, createdAt: true },
+          },
           items: {
             include: {
               product: {
@@ -135,20 +141,11 @@ export async function POST(request: Request) {
         });
         let paymentReferences: Record<string, string> | undefined;
         if (paymentMethod === "SHOP_QR") {
-          if (!body.paymentReferences || typeof body.paymentReferences !== "object" || Array.isArray(body.paymentReferences)) {
-            const error = new Error("Add a bank or wallet reference for every shop before placing the order.");
+          paymentReferences = normalizeShopQrPaymentReferences(body.paymentReferences, context.items.map((item) => item.vendorId)) || undefined;
+          if (!paymentReferences) {
+            const error = new Error("Add a valid bank or wallet reference for every shop before placing the order.");
             error.name = "SHOP_QR_REFERENCE_REQUIRED";
             throw error;
-          }
-          paymentReferences = {};
-          for (const vendorId of Array.from(new Set(context.items.map((item) => item.vendorId)))) {
-            const reference = bankReference((body.paymentReferences as Record<string, unknown>)[vendorId]);
-            if (!reference) {
-              const error = new Error("Add a valid bank or wallet reference for every shop before placing the order.");
-              error.name = "SHOP_QR_REFERENCE_REQUIRED";
-              throw error;
-            }
-            paymentReferences[vendorId] = reference;
           }
         }
         const orders = await createOrdersFromCheckoutPayload({ context, paymentReferences });

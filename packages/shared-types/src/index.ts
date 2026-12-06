@@ -10,6 +10,7 @@ export const ORDER_STATUSES = [
   "PACKED",
   "HANDED_TO_DELIVERY",
   "DELIVERED",
+  "CANCELLATION_REVIEW",
   "CANCELLED",
   "DISPUTED",
 ] as const;
@@ -244,6 +245,7 @@ export type OrderDto = {
   commissionAmt?: number;
   vendorPayout?: number;
   status: OrderStatus;
+  statusHistory?: Array<{ action: string; reason?: string | null; createdAt: string | Date }>;
   paymentMethod: string;
   paymentStatus: string;
   paymentReference?: string | null;

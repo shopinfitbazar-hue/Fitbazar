@@ -9,6 +9,18 @@ export function bankReference(value: unknown) {
   return /^[A-Za-z0-9][A-Za-z0-9 -]{3,63}$/.test(ref) ? ref : null;
 }
 
+export function normalizeShopQrPaymentReferences(value: unknown, vendorIds: string[]) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const submitted = value as Record<string, unknown>;
+  const references: Record<string, string> = {};
+  for (const vendorId of Array.from(new Set(vendorIds))) {
+    const reference = bankReference(submitted[vendorId]);
+    if (!reference) return null;
+    references[vendorId] = reference;
+  }
+  return references;
+}
+
 export function detectShopQrMime(bytes: Uint8Array): "image/png" | "image/jpeg" | "image/webp" | null {
   if (bytes.length >= 8 && [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((byte, index) => bytes[index] === byte)) return "image/png";
   if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) return "image/jpeg";

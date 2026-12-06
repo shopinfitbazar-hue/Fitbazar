@@ -67,6 +67,7 @@ interface AdminProduct {
   homepagePriority?: number;
   isActive: boolean;
   status: "ACTIVE" | "HIDDEN" | "DRAFT" | "OUT_OF_STOCK";
+  archivedAt?: string | null;
   vendor: {
     id?: string;
     shopName: string;
@@ -78,6 +79,7 @@ interface AdminOrder {
   orderNumber: string;
   totalAmount: number;
   status: string;
+  statusHistory?: Array<{ action: string; reason: string | null; createdAt: string }>;
   paymentMethod: string;
   paymentStatus: string;
   createdAt: string;
@@ -362,7 +364,13 @@ const initialAdminPagination: AdminPaginationState = ADMIN_LIST_KEYS.reduce(
 );
 
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
-const adminOrderStatusOptions = ["PENDING", "RECEIVED", "PACKED", "HANDED_TO_DELIVERY", "DELIVERED", "CANCELLED", "DISPUTED"];
+const adminOrderStatusOptions: Record<string, string[]> = {
+  PENDING: ["RECEIVED", "CANCELLED", "DISPUTED"],
+  RECEIVED: ["PACKED", "CANCELLED", "DISPUTED"],
+  PACKED: ["HANDED_TO_DELIVERY", "CANCELLED", "DISPUTED"],
+  HANDED_TO_DELIVERY: ["DELIVERED", "CANCELLED", "DISPUTED"],
+  DELIVERED: ["DISPUTED"],
+};
 const homepageSlotOptions = [
   { value: "AUTO", label: "Auto" },
   { value: "TRENDING", label: "Trending" },
@@ -383,11 +391,17 @@ export default function AdminDashboard() {
   const [adminPages, setAdminPages] = useState<AdminPageState>(initialAdminPages);
   const [adminPagination, setAdminPagination] = useState<AdminPaginationState>(initialAdminPagination);
   const [vendors, setVendors] = useState<AdminVendor[]>([]);
+  const [showArchivedVendors, setShowArchivedVendors] = useState(false);
   const [topShops, setTopShops] = useState<AdminVendor[]>([]);
   const [products, setProducts] = useState<AdminProduct[]>([]);
+  const [showArchivedProducts, setShowArchivedProducts] = useState(false);
+  const [selectedProductIds, setSelectedProductIds] = useState<string[]>([]);
+  const [bulkProductBusy, setBulkProductBusy] = useState(false);
   const [draftProducts, setDraftProducts] = useState<AdminProduct[]>([]);
   const [pendingProductCount, setPendingProductCount] = useState(0);
   const [orders, setOrders] = useState<AdminOrder[]>([]);
+  const [orderReviewReasons, setOrderReviewReasons] = useState<Record<string, string>>({});
+  const [orderReviewBusy, setOrderReviewBusy] = useState<Record<string, boolean>>({});
   const [customers, setCustomers] = useState<AdminCustomer[]>([]);
   const [banners, setBanners] = useState<AdminBanner[]>([]);
   const [coupons, setCoupons] = useState<AdminCoupon[]>([]);
@@ -488,9 +502,9 @@ export default function AdminDashboard() {
     setStats(data.stats);
   }
 
-  async function refreshAdminVendors(options?: AdminLoadOptions) {
+  async function refreshAdminVendors(options?: AdminLoadOptions, archivedView = showArchivedVendors) {
     const { searchState, pageState } = getAdminListState(options);
-    const response = await fetch(buildAdminListUrl("/api/admin/vendors", "vendors", searchState, pageState), { cache: "no-store" });
+    const response = await fetch(`${buildAdminListUrl("/api/admin/vendors", "vendors", searchState, pageState)}&archived=${archivedView}`, { cache: "no-store" });
     if (!response.ok) return;
     const data = await response.json();
     setVendors(data.vendors || []);
@@ -498,12 +512,14 @@ export default function AdminDashboard() {
     if (data.pagination) setAdminPagination((current) => ({ ...current, vendors: data.pagination }));
   }
 
-  async function refreshAdminProducts(options?: AdminLoadOptions) {
+  async function refreshAdminProducts(options?: AdminLoadOptions, archivedView = showArchivedProducts) {
     const { searchState, pageState } = getAdminListState(options);
-    const response = await fetch(buildAdminListUrl("/api/admin/products", "products", searchState, pageState), { cache: "no-store" });
+    const response = await fetch(`${buildAdminListUrl("/api/admin/products", "products", searchState, pageState)}&archived=${archivedView}`, { cache: "no-store" });
     if (!response.ok) return;
     const data = await response.json();
     setProducts(data.products || []);
+    const visibleIds = new Set<string>((data.products || []).filter((product: AdminProduct) => !product.archivedAt).map((product: AdminProduct) => product.id));
+    setSelectedProductIds((current) => current.filter((id) => visibleIds.has(id)));
     setDraftProducts(data.awaitingApproval || []);
     setPendingProductCount(data.pendingCount || 0);
     if (data.pagination) setAdminPagination((current) => ({ ...current, products: data.pagination }));
@@ -818,6 +834,17 @@ export default function AdminDashboard() {
     await Promise.all([refreshAdminVendors(), refreshAdminStats()]);
   };
 
+  const restoreVendor = async (vendor: AdminVendor) => {
+    const response = await fetch(`/api/admin/vendors/${encodeURIComponent(vendor.id)}`, { method: "POST" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage(data.error || "Could not restore vendor.");
+      return;
+    }
+    setMessage("Vendor restored to inactive status. Reapprove the vendor and review products before they become public.");
+    await Promise.all([refreshAdminVendors(), refreshAdminStats()]);
+  };
+
   const updateProduct = async (id: string, payload: { isFeatured?: boolean; isActive?: boolean; status?: string; homepageSlot?: string; homepagePriority?: number }) => {
     await fetch(`/api/admin/products/${id}`, {
       method: "PATCH",
@@ -943,6 +970,46 @@ export default function AdminDashboard() {
     await Promise.all([refreshAdminProducts(), refreshAdminStats()]);
   };
 
+  const bulkDeleteProducts = async () => {
+    const ids = selectedProductIds.filter((id) => products.some((product) => product.id === id && !product.archivedAt));
+    if (!ids.length) {
+      setMessage("Select at least one active product first.");
+      return;
+    }
+    if (!window.confirm(`Remove ${ids.length} selected product${ids.length === 1 ? "" : "s"} from the marketplace? Products with order history will be archived.`)) return;
+
+    setBulkProductBusy(true);
+    try {
+      const results = await Promise.all(ids.map(async (id) => {
+        try {
+          const response = await fetch(`/api/admin/products/${encodeURIComponent(id)}`, { method: "DELETE" });
+          const data = await response.json().catch(() => ({})) as { error?: string; deleted?: boolean; discontinued?: boolean };
+          return { ok: response.ok, data };
+        } catch {
+          return { ok: false, data: {} as { error?: string; deleted?: boolean; discontinued?: boolean } };
+        }
+      }));
+      const succeeded = results.filter((result) => result.ok).length;
+      const failed = results.length - succeeded;
+      setSelectedProductIds([]);
+      setMessage(`${succeeded} product${succeeded === 1 ? "" : "s"} removed from active listings${failed ? `; ${failed} failed and remain unchanged` : ""}. Historical products were archived.`);
+      await Promise.all([refreshAdminProducts(), refreshAdminStats()]);
+    } finally {
+      setBulkProductBusy(false);
+    }
+  };
+
+  const restoreProduct = async (id: string) => {
+    const response = await fetch(`/api/admin/products/${encodeURIComponent(id)}`, { method: "POST" });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage(data.error || "Could not restore product.");
+      return;
+    }
+    setMessage("Product restored as a draft. Review and approve it before it is visible to customers.");
+    await Promise.all([refreshAdminProducts(), refreshAdminStats()]);
+  };
+
   const updateCustomer = async (id: string, isBanned: boolean) => {
     const response = await fetch(`/api/admin/customers/${id}`, {
       method: "PATCH",
@@ -963,12 +1030,48 @@ export default function AdminDashboard() {
   };
 
   const updateOrderStatus = async (id: string, status: string) => {
-    await fetch(`/api/admin/orders/${id}/status`, {
+    const reason = status === "CANCELLED" ? window.prompt("Required cancellation reason (shown to the customer):")?.trim() : undefined;
+    if (status === "CANCELLED" && (!reason || reason.length < 3)) {
+      setMessage("Enter a cancellation reason of at least 3 characters.");
+      return;
+    }
+    const response = await fetch(`/api/admin/orders/${id}/status`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status }),
+      body: JSON.stringify({ status, reason }),
     });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      setMessage(data.error || "Could not update order status.");
+      return;
+    }
+    setMessage(`Order status updated to ${status.replaceAll("_", " ")}.`);
     await Promise.all([refreshAdminOrders(), refreshAdminStats()]);
+  };
+
+  const decideCancellation = async (id: string, decision: "APPROVE" | "REJECT") => {
+    const reason = orderReviewReasons[id]?.trim() || "";
+    if (reason.length < 3) {
+      setMessage("Enter a reason of at least 3 characters for this decision.");
+      return;
+    }
+    setOrderReviewBusy((current) => ({ ...current, [id]: true }));
+    try {
+      const response = await fetch(`/api/admin/orders/${encodeURIComponent(id)}/cancellation-review`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ decision, reason }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(data.error || "Could not save this decision.");
+      setMessage(decision === "APPROVE" ? "Cancellation approved. Any paid amount is marked for refund processing." : "Cancellation rejected; the order is back in the vendor's pending queue.");
+      setOrderReviewReasons((current) => ({ ...current, [id]: "" }));
+      await Promise.all([refreshAdminOrders(), refreshAdminStats()]);
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save this decision.");
+    } finally {
+      setOrderReviewBusy((current) => ({ ...current, [id]: false }));
+    }
   };
 
   const saveSettings = async () => {
@@ -1351,7 +1454,7 @@ export default function AdminDashboard() {
           </div>
 
           <div id="vendors" className="mt-4 rounded-[8px] bg-card p-5 scroll-mt-24">
-            <h2 className="text-[16px] font-semibold text-text-primary">{t("vendors")}</h2>
+            <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-[16px] font-semibold text-text-primary">{showArchivedVendors ? "Archived vendors" : t("vendors")}</h2><button type="button" aria-pressed={showArchivedVendors} onClick={() => { const next = !showArchivedVendors; setShowArchivedVendors(next); void refreshAdminVendors(undefined, next); }} className="btn-ghost min-h-10 px-4">{showArchivedVendors ? "View active vendors" : "View archived vendors"}</button></div>
             {renderAdminListControls("vendors", "Search shop, owner, email, phone, PAN, or district")}
             <div className="mt-4 space-y-3">
               {vendors.map((vendor) => (
@@ -1414,6 +1517,7 @@ export default function AdminDashboard() {
                     />
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    {vendor.deletedAt ? <button type="button" onClick={() => void restoreVendor(vendor)} className="btn-primary px-4 py-2">Restore for reapproval</button> : null}
                     {!vendor.deletedAt ? <>
                       <button type="button" onClick={() => updateVendor(vendor.id, { isApproved: true, isSuspended: false })} className="btn-primary px-4 py-2">{t("approve")}</button>
                       <button type="button" onClick={() => updateVendor(vendor.id, { isSuspended: !vendor.isSuspended })} className="btn-ghost px-4 py-2">{vendor.isSuspended ? t("unsuspend") : t("suspend")}</button>
@@ -1467,12 +1571,10 @@ export default function AdminDashboard() {
 
           <div id="products" className="mt-4 rounded-[8px] bg-card p-5 scroll-mt-24">
             <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-              <h2 className="text-[16px] font-semibold text-text-primary">{t("products")}</h2>
-              <span className="rounded-full bg-[var(--amber-bg)] px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-fb-orange">
-                {pendingProductCount} awaiting approval
-              </span>
+              <div className="flex flex-wrap items-center gap-3"><h2 className="text-[16px] font-semibold text-text-primary">{showArchivedProducts ? "Archived products" : t("products")}</h2><button type="button" aria-pressed={showArchivedProducts} onClick={() => { const next = !showArchivedProducts; setShowArchivedProducts(next); setSelectedProductIds([]); void refreshAdminProducts(undefined, next); }} className="btn-ghost min-h-9 px-3">{showArchivedProducts ? "View active products" : "View archived products"}</button></div>
+              {!showArchivedProducts ? <span className="rounded-full bg-[var(--amber-bg)] px-3 py-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-fb-orange">{pendingProductCount} awaiting approval</span> : null}
             </div>
-            {draftProducts.length ? (
+            {!showArchivedProducts && draftProducts.length ? (
               <div className="mt-4 grid gap-4">
                 {draftProducts.map((product) => {
                   const rawImages = product.images?.filter(Boolean) || [];
@@ -1702,10 +1804,12 @@ export default function AdminDashboard() {
               </div>
             </div>
             {renderAdminListControls("products", "Search products by name, slug, category, or vendor")}
+            {!showArchivedProducts ? <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-border-light bg-[var(--bg-surface)] p-3"><p className="text-[13px] text-text-secondary">{selectedProductIds.length} active product{selectedProductIds.length === 1 ? "" : "s"} selected on this page</p><button type="button" disabled={!selectedProductIds.length || bulkProductBusy} onClick={() => void bulkDeleteProducts()} className="btn-ghost min-h-10 px-4 text-red-700 disabled:cursor-not-allowed disabled:opacity-50">{bulkProductBusy ? "Removing products..." : "Remove selected"}</button></div> : null}
             <div className="mt-4 overflow-x-auto">
               <table className="w-full min-w-[900px]">
                 <thead>
                   <tr className="border-b border-border-light text-left text-[12px] uppercase tracking-[1px] text-text-muted">
+                    <th className="py-3">{!showArchivedProducts ? <input type="checkbox" aria-label="Select all active products on this page" checked={products.length > 0 && products.every((product) => product.archivedAt || selectedProductIds.includes(product.id))} onChange={(event) => setSelectedProductIds(event.target.checked ? products.filter((product) => !product.archivedAt).map((product) => product.id) : [])} /> : null}</th>
                     <th className="py-3">{t("name")}</th>
                     <th className="py-3">{t("vendors")}</th>
                     <th className="py-3">{t("price")}</th>
@@ -1717,6 +1821,7 @@ export default function AdminDashboard() {
                 <tbody>
                   {products.map((product) => (
                     <tr key={product.id} className="border-b border-border-light text-[13px] text-text-secondary last:border-b-0">
+                      <td className="py-4">{!showArchivedProducts && !product.archivedAt ? <input type="checkbox" aria-label={`Select ${product.name}`} checked={selectedProductIds.includes(product.id)} onChange={(event) => setSelectedProductIds((current) => event.target.checked ? Array.from(new Set([...current, product.id])) : current.filter((id) => id !== product.id))} /> : null}</td>
                       <td className="py-4 font-medium text-text-primary">{product.name}</td>
                       <td>{product.vendor.shopName}</td>
                       <td>{formatPriceNpr(product.price)}</td>
@@ -1753,32 +1858,18 @@ export default function AdminDashboard() {
                         </span>
                       </td>
                       <td className="flex gap-2 py-4">
-                        <button type="button" onClick={() => editProduct(product)} className="text-fb-pink">
-                          {t("edit")}
-                        </button>
-                        <button type="button" onClick={() => updateProduct(product.id, { isFeatured: !product.isFeatured })} className="text-fb-pink">
-                          {product.isFeatured ? t("unfeature") : t("feature")}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            updateProduct(product.id, {
-                              status: product.status === "ACTIVE" ? "HIDDEN" : "ACTIVE",
-                            })
-                          }
-                          className="text-fb-pink"
-                        >
-                          {product.status === "ACTIVE" ? t("hide") : t("show")}
-                        </button>
-                        <button type="button" onClick={() => deleteProduct(product.id)} className="text-fb-pink">
-                          {t("delete")}
-                        </button>
+                        {product.archivedAt ? <button type="button" onClick={() => void restoreProduct(product.id)} className="text-success">Restore for review</button> : <>
+                          <button type="button" onClick={() => editProduct(product)} className="text-fb-pink">{t("edit")}</button>
+                          <button type="button" onClick={() => updateProduct(product.id, { isFeatured: !product.isFeatured })} className="text-fb-pink">{product.isFeatured ? t("unfeature") : t("feature")}</button>
+                          <button type="button" onClick={() => updateProduct(product.id, { status: product.status === "ACTIVE" ? "HIDDEN" : "ACTIVE" })} className="text-fb-pink">{product.status === "ACTIVE" ? t("hide") : t("show")}</button>
+                          <button type="button" onClick={() => deleteProduct(product.id)} className="text-fb-pink">{t("delete")}</button>
+                        </>}
                       </td>
                     </tr>
                   ))}
                   {!products.length ? (
                     <tr>
-                      <td colSpan={5} className="py-4 text-[13px] text-text-muted">
+                      <td colSpan={7} className="py-4 text-[13px] text-text-muted">
                         No products found for this search.
                       </td>
                     </tr>
@@ -1883,24 +1974,24 @@ export default function AdminDashboard() {
                         </div>
 
                         <div>
-                          <h4 className="mb-3 font-semibold text-text-primary">Admin Status Control</h4>
-                          <div className="flex flex-wrap gap-2">
-                            {adminOrderStatusOptions.map((statusOption) => (
-                              <button
-                                key={statusOption}
-                                type="button"
-                                onClick={() => void updateOrderStatus(order.id, statusOption)}
-                                className={`rounded-[4px] px-3 py-1.5 text-xs font-bold transition-colors ${
-                                  order.status === statusOption
-                                    ? "bg-fb-pink text-white"
-                                    : "border border-border-default bg-card hover:border-fb-pink"
-                                }`}
-                              >
-                                {statusOption}
-                              </button>
-                            ))}
-                          </div>
-                          <p className="mt-3 text-sm text-text-muted">Admin can manage final, cancelled, disputed, and delivered states. Vendor sees only limited operational next steps.</p>
+                          {order.status === "CANCELLATION_REVIEW" ? <div className="rounded-[8px] border border-amber-300 bg-[var(--amber-bg)] p-4">
+                            <h4 className="font-semibold text-text-primary">Vendor cancellation request</h4>
+                            <p className="mt-2 text-sm text-text-secondary">Vendor reason: {order.statusHistory?.find((event) => event.action === "VENDOR_DECLINED")?.reason || "Reason unavailable"}</p>
+                            <p className="mt-1 text-xs text-text-muted">Requested {order.statusHistory?.find((event) => event.action === "VENDOR_DECLINED")?.createdAt ? new Date(order.statusHistory.find((event) => event.action === "VENDOR_DECLINED")!.createdAt).toLocaleString("en-NP") : ""}</p>
+                            <label className="mt-3 block text-sm font-medium text-text-primary">Decision reason<textarea className="mt-1 min-h-20 w-full" maxLength={500} value={orderReviewReasons[order.id] || ""} onChange={(event) => setOrderReviewReasons((current) => ({ ...current, [order.id]: event.target.value }))} placeholder="Explain the decision; shown in the order record" /></label>
+                            <div className="mt-3 flex flex-wrap gap-2"><button type="button" disabled={orderReviewBusy[order.id]} onClick={() => void decideCancellation(order.id, "APPROVE")} className="min-h-10 rounded-md bg-red-700 px-4 text-sm font-bold text-white disabled:opacity-50">{orderReviewBusy[order.id] ? "Saving..." : "Approve cancellation"}</button><button type="button" disabled={orderReviewBusy[order.id]} onClick={() => void decideCancellation(order.id, "REJECT")} className="min-h-10 rounded-md bg-[#101827] px-4 text-sm font-bold text-white disabled:opacity-50">Reject, continue order</button></div>
+                          </div> : <>
+                            <h4 className="mb-3 font-semibold text-text-primary">Admin Status Control</h4>
+                            <div className="flex flex-wrap gap-2">
+                              {(adminOrderStatusOptions[order.status] || []).map((statusOption) => (
+                                <button key={statusOption} type="button" onClick={() => void updateOrderStatus(order.id, statusOption)} className={`rounded-[4px] px-3 py-1.5 text-xs font-bold transition-colors ${order.status === statusOption ? "bg-fb-pink text-white" : "border border-border-default bg-card hover:border-fb-pink"}`}>
+                                  {statusOption}
+                                </button>
+                              ))}
+                              {!(adminOrderStatusOptions[order.status] || []).length ? <span className="text-xs text-text-muted">No further status changes are available.</span> : null}
+                            </div>
+                            <p className="mt-3 text-sm text-text-muted">Cancellation requires a reason. A vendor decline request must be resolved above.</p>
+                          </>}
                         </div>
                       </div>
                     </div>

@@ -1,7 +1,7 @@
 import { ProductStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 
-export async function removeOrDiscontinueProduct(id: string, actorUserId?: string) {
+export async function removeOrDiscontinueProduct(id: string, actorUserId?: string, actorRole = "ADMIN") {
   const product = await prisma.product.findUnique({
     where: { id },
     select: {
@@ -34,20 +34,20 @@ export async function removeOrDiscontinueProduct(id: string, actorUserId?: strin
         where: { id },
         data: {
           status: ProductStatus.HIDDEN,
+          archivedAt: new Date(),
           isActive: false,
           isFeatured: false,
           isFestivalSale: false,
           isYearRoundSale: false,
-          stock: 0,
         },
       }),
       ...(actorUserId ? [prisma.adminActionLog.create({
         data: {
           actorUserId,
-          action: "PRODUCT_DISCONTINUED",
+          action: "PRODUCT_ARCHIVED",
           entityType: "PRODUCT",
           entityId: id,
-          details: { productName: product.name, reason: "Customer or order history retained" },
+          details: { productName: product.name, actorRole, reason: "Customer or order history retained" },
         },
       })] : []),
     ]);

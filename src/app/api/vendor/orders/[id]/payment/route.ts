@@ -24,18 +24,33 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     const { id } = await params;
     const order = await prisma.order.findFirst({
       where: { id, vendorId: auth.vendor.id, paymentMethod: "SHOP_QR" },
-      select: { id: true, orderNumber: true, customerId: true, paymentStatus: true, paymentReference: true },
+      select: { id: true, orderNumber: true, customerId: true, paymentStatus: true, paymentReference: true, status: true },
     });
     if (!order) return NextResponse.json({ error: "Shop QR order not found." }, { status: 404 });
     if (order.paymentStatus !== "PENDING" || !order.paymentReference) {
       return NextResponse.json({ error: "This order has no pending transfer to verify." }, { status: 409 });
     }
 
-    const updated = await prisma.order.updateMany({
-      where: { id, vendorId: auth.vendor.id, paymentMethod: "SHOP_QR", paymentStatus: "PENDING", paymentReference: { not: null } },
-      data: { paymentStatus: "PAID" },
+    const updated = await prisma.$transaction(async (tx) => {
+      const changed = await tx.order.updateMany({
+        where: { id, vendorId: auth.vendor.id, paymentMethod: "SHOP_QR", paymentStatus: "PENDING", paymentReference: { not: null } },
+        data: { paymentStatus: "PAID" },
+      });
+      if (!changed.count) return false;
+      await tx.orderStatusEvent.create({
+        data: {
+          orderId: order.id,
+          actorUserId: auth.session.user.id,
+          actorRole: "VENDOR",
+          action: "PAYMENT_VERIFIED",
+          fromStatus: order.status,
+          toStatus: order.status,
+          reason: order.paymentReference,
+        },
+      });
+      return true;
     });
-    if (!updated.count) return NextResponse.json({ error: "Payment was already updated. Refresh orders." }, { status: 409 });
+    if (!updated) return NextResponse.json({ error: "Payment was already updated. Refresh orders." }, { status: 409 });
 
     await prisma.notification.create({
       data: {

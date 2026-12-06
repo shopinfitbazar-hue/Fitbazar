@@ -59,12 +59,14 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         stock: true,
         status: true,
         isActive: true,
+        archivedAt: true,
       },
     });
 
     if (!currentProduct) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
+    if (currentProduct.archivedAt) return NextResponse.json({ error: "Restore this product to draft before editing." }, { status: 409 });
 
     const derivedStatus =
       nextStatus !== undefined
@@ -190,12 +192,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     const existing = await prisma.product.findUnique({
       where: { id },
-      select: { id: true },
+      select: { id: true, archivedAt: true },
     });
 
     if (!existing) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
+    if (existing.archivedAt) return NextResponse.json({ error: "Restore this product to draft before editing." }, { status: 409 });
 
     const price = body.price !== undefined ? Number(body.price) : undefined;
     const compareAtPrice =
@@ -286,5 +289,35 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
   } catch (error) {
     console.error("Error deleting admin product:", error);
     return NextResponse.json({ error: "Failed to delete product" }, { status: 500 });
+  }
+}
+
+export async function POST(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const auth = await requireAdminSession();
+    if ("error" in auth) {
+      return NextResponse.json({ error: auth.error }, { status: auth.error === "Unauthorized" ? 401 : 403 });
+    }
+    const { id } = await params;
+    const current = await prisma.product.findUnique({ where: { id }, select: { id: true, name: true, archivedAt: true } });
+    if (!current) return NextResponse.json({ error: "Product not found." }, { status: 404 });
+    if (!current.archivedAt) return NextResponse.json({ error: "Product is not archived." }, { status: 409 });
+    const [product] = await prisma.$transaction([
+      prisma.product.update({ where: { id }, data: { archivedAt: null, status: "DRAFT", isActive: false } }),
+      prisma.adminActionLog.create({
+        data: {
+          actorUserId: auth.session.user.id,
+          action: "PRODUCT_RESTORED_FOR_REVIEW",
+          entityType: "PRODUCT",
+          entityId: id,
+          details: { productName: current.name, status: "DRAFT" },
+        },
+      }),
+    ]);
+    revalidateStorefrontCache();
+    return NextResponse.json({ success: true, product });
+  } catch (error) {
+    console.error("Error restoring product:", error);
+    return NextResponse.json({ error: "Could not restore product." }, { status: 500 });
   }
 }

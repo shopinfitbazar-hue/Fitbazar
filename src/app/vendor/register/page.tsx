@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import Header from "@/components/Header";
 import Footer from "@/components/Footer";
 import { useLanguage } from "@/lib/LanguageContext";
+import { PhoneNumberInput } from "@/components/ui/PhoneNumberInput";
 
 const initialState = {
   shopName: "",
@@ -165,8 +166,7 @@ export default function VendorRegisterPage() {
               </div>
 
               <div>
-                <label className="mb-2 block text-[12px] uppercase tracking-[1px] text-text-muted">{t("phone_number")}</label>
-                <input value={formData.phone} onChange={(event) => handleChange("phone", event.target.value)} required />
+                <PhoneNumberInput id="vendor-register-phone" label={t("phone_number")} value={formData.phone} onChange={(phone) => handleChange("phone", phone)} required />
               </div>
 
               <div>

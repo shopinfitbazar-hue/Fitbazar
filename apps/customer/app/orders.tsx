@@ -30,8 +30,14 @@ function matchesFilter(order: OrderDto, filter: OrderFilter) {
 }
 
 function OrderTimeline({ order }: { order: OrderDto }) {
+  if (order.status === "CANCELLATION_REVIEW") {
+    return <View style={styles.reviewNotice}><ActivityIndicator size="small" color={colors.goldDark}/><Text style={styles.reviewText}>The shop requested a cancellation. FitBazar is reviewing it; your order is not cancelled yet.</Text></View>;
+  }
   const current = statusSteps.findIndex((step) => step.status === order.status);
-  if (current < 0) return <Text style={styles.cancelled}>Order {order.status.toLowerCase()}</Text>;
+  if (current < 0) {
+    const cancellation = order.statusHistory?.find((event) => event.action === "CANCELLATION_APPROVED" || event.action === "ADMIN_CANCELLED");
+    return <View style={styles.reviewNotice}><Text style={styles.cancelled}>Order cancelled</Text>{cancellation?.reason ? <Text style={styles.reviewText}>Reason: {cancellation.reason}</Text> : null}{order.paymentStatus === "REFUND_PENDING" ? <Text style={styles.reviewText}>Refund processing is pending.</Text> : null}</View>;
+  }
 
   return (
     <View style={styles.timeline}>
@@ -166,6 +172,8 @@ const styles = StyleSheet.create({
   number: { flex: 1, color: colors.ink, fontWeight: "900" },
   status: { color: colors.success, fontSize: 11, fontWeight: "900" },
   cancelled: { color: colors.danger, fontSize: 12, fontWeight: "800" },
+  reviewNotice: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 7, borderRadius: radius.sm, backgroundColor: colors.mist, padding: spacing.sm },
+  reviewText: { flex: 1, color: colors.inkMuted, fontSize: 11, lineHeight: 16 },
   vendor: { color: colors.inkMuted },
   date: { flex: 1, color: colors.inkMuted, fontSize: 12 },
   amount: { color: colors.ink, fontSize: 16, fontWeight: "900" },

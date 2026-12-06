@@ -19,6 +19,7 @@ enum OrderStatus {
   PACKED
   HANDED_TO_DELIVERY
   DELIVERED
+  CANCELLATION_REVIEW
   CANCELLED
   DISPUTED
 }
@@ -145,17 +146,17 @@ model IdempotencyKey {
 
 model User {
   followedShops ShopFollow[]
-  id            String    @id @default(cuid())
+  id            String       @id @default(cuid())
   name          String?
-  email         String    @unique
+  email         String       @unique
   emailVerified DateTime?
   password      String?
-  role          Role      @default(CUSTOMER)
+  role          Role         @default(CUSTOMER)
   image         String?
   phone         String?
-  isBanned      Boolean   @default(false)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  isBanned      Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
   accounts           Account[]
   sessions           Session[]
@@ -179,6 +180,7 @@ model User {
   idempotencyKeys    IdempotencyKey[]
   deliveryEvents     DeliveryStatusEvent[]
   adminActions       AdminActionLog[]
+  orderStatusEvents  OrderStatusEvent[]    @relation("OrderStatusEventActor")
   adminReports       AdminReport[]
 
   @@index([role, createdAt])
@@ -209,22 +211,22 @@ model DeliveryPartner {
 
 model ShopFollow {
   vendorId String
-  userId String
-  vendor Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userId   String
+  vendor   Vendor @relation(fields: [vendorId], references: [id], onDelete: Cascade)
+  user     User   @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@id([vendorId,userId])
+  @@id([vendorId, userId])
   @@index([userId])
 }
 
 model Vendor {
-  followers ShopFollow[]
+  followers          ShopFollow[]
   id                 String         @id @default(cuid())
   userId             String         @unique
   user               User           @relation(fields: [userId], references: [id])
   shopName           String
   whatsapp           String?
-  tiktok              String?
+  tiktok             String?
   instagram          String?
   slug               String         @unique
   logo               String?
@@ -348,6 +350,7 @@ model Product {
   homepagePriority Int           @default(0)
   isActive         Boolean       @default(true)
   status           ProductStatus @default(DRAFT)
+  archivedAt       DateTime?
   tags             String[]
   createdAt        DateTime      @default(now())
   updatedAt        DateTime      @updatedAt
@@ -370,6 +373,7 @@ model Product {
   @@index([status, totalSold])
   @@index([homepageSlot, homepagePriority])
   @@index([vendorId, status])
+  @@index([vendorId, archivedAt, status])
   @@index([createdAt])
 }
 
@@ -382,6 +386,7 @@ model Order {
   vendorId           String
   vendor             Vendor              @relation(fields: [vendorId], references: [id])
   items              OrderItem[]
+  statusHistory      OrderStatusEvent[]
   totalAmount        Float
   commissionAmt      Float
   vendorPayout       Float
@@ -407,9 +412,27 @@ model Order {
   @@index([status, createdAt])
 }
 
+model OrderStatusEvent {
+  id          String       @id @default(cuid())
+  orderId     String
+  order       Order        @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorUserId String?
+  actor       User?        @relation("OrderStatusEventActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  actorRole   String
+  action      String
+  fromStatus  OrderStatus?
+  toStatus    OrderStatus?
+  reason      String?      @db.Text
+  createdAt   DateTime     @default(now())
+
+  @@index([orderId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([action, createdAt])
+}
+
 model OrderShopQr {
-  orderId   String @id
-  order     Order  @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  orderId   String  @id
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   image     Bytes
   mime      String
   reference String?

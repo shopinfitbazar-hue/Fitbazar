@@ -17,9 +17,11 @@ export async function GET(request: Request) {
 
     const { searchParams } = new URL(request.url);
     const q = getAdminSearch(searchParams);
+    const archived = searchParams.get("archived") === "true";
     const { page, pageSize, skip, take } = getAdminPagination(searchParams);
-    const where = q
-      ? {
+    const where = {
+      deletedAt: archived ? { not: null } : null,
+      ...(q ? {
           OR: [
             { shopName: { contains: q, mode: "insensitive" as const } },
             { slug: { contains: q, mode: "insensitive" as const } },
@@ -30,8 +32,8 @@ export async function GET(request: Request) {
             { user: { email: { contains: q, mode: "insensitive" as const } } },
             { user: { phone: { contains: q, mode: "insensitive" as const } } },
           ],
-        }
-      : undefined;
+        } : {}),
+    };
 
     const [vendors, total, topShops] = await Promise.all([
       prisma.vendor.findMany({

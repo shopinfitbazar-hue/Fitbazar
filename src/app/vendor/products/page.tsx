@@ -26,6 +26,7 @@ type VendorProduct = {
   sizes: string[];
   colors: string[];
   status: "ACTIVE" | "HIDDEN" | "DRAFT" | "OUT_OF_STOCK";
+  archivedAt?: string | null;
 };
 
 type VendorProductsResponse = {
@@ -90,6 +91,7 @@ export default function VendorProductsPage() {
     goToStep(step + 1);
   }
   const [products, setProducts] = useState<VendorProduct[]>([]);
+  const [showArchivedProducts, setShowArchivedProducts] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [operation, setOperation] = useState("stock");
   const [bulkValue, setBulkValue] = useState("");
@@ -104,7 +106,7 @@ export default function VendorProductsPage() {
   const imageList = form.images.split(",").map((item) => item.trim()).filter(Boolean);
 
   const loadProducts = useCallback(async () => {
-    const response = await fetch(`/api/vendor/products?q=${encodeURIComponent(deferredQuery)}`, { cache: "no-store" });
+    const response = await fetch(`/api/vendor/products?q=${encodeURIComponent(deferredQuery)}&archived=${showArchivedProducts}`, { cache: "no-store" });
     const data = (await response.json()) as VendorProductsResponse & { error?: string };
     if (response.ok) {
       setProducts(data.products || []);
@@ -114,7 +116,7 @@ export default function VendorProductsPage() {
       setProducts([]);
       setError(data.error || t("vendor_access_unavailable"));
     }
-  }, [deferredQuery, t]);
+  }, [deferredQuery, showArchivedProducts, t]);
 
   useEffect(() => {
     void loadProducts();
@@ -141,7 +143,7 @@ export default function VendorProductsPage() {
   };
 
   async function applyBulk() {
-    const ids = products.filter(product => selected.includes(product.id)).map(product => product.id);
+    const ids = products.filter(product => !product.archivedAt && selected.includes(product.id)).map(product => product.id);
     if (!ids.length || saving) return;
     const value = bulkValue.trim();
     const numeric = Number(value);
@@ -283,12 +285,13 @@ export default function VendorProductsPage() {
           </div>
 
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            <label id="bulk-actions" className="scroll-mt-28"><input type="checkbox" checked={products.length > 0 && products.every(p => selected.includes(p.id))} onChange={e => setSelected(e.target.checked ? products.map(p => p.id) : [])} /> Select shown products</label>
-            <select aria-label="Bulk action" value={operation} onChange={e => setOperation(e.target.value)}>
+            <button type="button" aria-pressed={showArchivedProducts} className="btn-ghost min-h-10 px-3" onClick={() => { setSelected([]); setShowArchivedProducts((current) => !current); }}>{showArchivedProducts ? "View active products" : "View archived products"}</button>
+            {!showArchivedProducts ? <label id="bulk-actions" className="scroll-mt-28"><input type="checkbox" checked={products.length > 0 && products.filter(p => !p.archivedAt).every(p => selected.includes(p.id))} onChange={e => setSelected(e.target.checked ? products.filter(p => !p.archivedAt).map(p => p.id) : [])} /> Select shown products</label> : null}
+            {!showArchivedProducts ? <><select aria-label="Bulk action" value={operation} onChange={e => setOperation(e.target.value)}>
               <option value="stock">Set stock</option><option value="price">Set price (NPR)</option><option value="category">Change category</option><option value="images">Use photos from editor</option><option value="draft">Unpublish for review</option><option value="delete">Delete selected</option>
             </select>
             {["price","category","stock"].includes(operation) && <input aria-label={"New " + operation} value={bulkValue} onChange={e => setBulkValue(e.target.value)} />}
-            <button className="btn-ghost" disabled={saving || !products.some(p => selected.includes(p.id)) || (operation === "images" && !imageList.length)} onClick={applyBulk}>Apply to selected</button>
+            <button className="btn-ghost" disabled={saving || !products.some(p => !p.archivedAt && selected.includes(p.id)) || (operation === "images" && !imageList.length)} onClick={applyBulk}>Apply to selected</button></> : <span className="text-sm text-text-muted">Archived products are read-only here. Ask FitBazar admin to restore one for review.</span>}
           </div>
           <div className="mt-4 overflow-x-auto rounded-[8px] bg-card">
             <table className="w-full min-w-[900px]">
@@ -309,7 +312,7 @@ export default function VendorProductsPage() {
               <tbody>
                 {products.map((product) => (
                   <tr key={product.id} className="border-b border-border-light text-[13px] text-text-secondary last:border-b-0">
-                    <td><input type="checkbox" aria-label={"Select " + product.name} checked={selected.includes(product.id)} onChange={e => setSelected(ids => e.target.checked ? [...ids, product.id] : ids.filter(id => id !== product.id))} /></td>
+                    <td><input type="checkbox" aria-label={"Select " + product.name} disabled={Boolean(product.archivedAt)} checked={selected.includes(product.id)} onChange={e => setSelected(ids => e.target.checked ? [...ids, product.id] : ids.filter(id => id !== product.id))} /></td>
                     <td className="px-4 py-4">
                 <div className="relative h-16 w-12 overflow-hidden rounded-[4px]">
                         <SmartImage src={getShowcaseImageUrl(getSafeImageUrl(product.images[0], FALLBACK_PRODUCT_IMAGE))} alt={product.name} fill className="object-cover" />
@@ -331,8 +334,8 @@ export default function VendorProductsPage() {
                       </span>
                     </td>
                     <td>{product.totalSold}</td>
-                    <td><button type="button" onClick={() => startEdit(product)} className="text-fb-pink">{t("edit")}</button></td>
-                    <td><button type="button" onClick={() => removeProduct(product.id)} className="text-fb-pink"><Trash2 className="h-4 w-4" /></button></td>
+                    <td>{product.archivedAt ? <span className="badge badge-amber">Archived</span> : <button type="button" onClick={() => startEdit(product)} className="text-fb-pink">{t("edit")}</button>}</td>
+                    <td>{product.archivedAt ? "Admin review" : <button type="button" onClick={() => removeProduct(product.id)} className="text-fb-pink"><Trash2 className="h-4 w-4" /></button>}</td>
                   </tr>
                 ))}
               </tbody>

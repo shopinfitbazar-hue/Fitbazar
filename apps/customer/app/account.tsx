@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/api/client";
 import { useFeedback } from "@/components/FeedbackToast";
 import { PrimaryButton } from "@/components/PrimaryButton";
+import { PhoneNumberInput } from "@/components/PhoneNumberInput";
 import { Screen } from "@/components/Screen";
 import { colors, radius, spacing } from "@/styles/theme";
 
@@ -24,7 +25,7 @@ export default function AccountScreen() {
       <Text style={styles.title}>Personal Details</Text>
       <View style={styles.form}>
         <Text style={styles.label}>Full name</Text><TextInput value={name} onChangeText={setName} style={styles.input} />
-        <Text style={styles.label}>Phone</Text><TextInput value={phone} onChangeText={setPhone} keyboardType="phone-pad" style={styles.input} />
+        <PhoneNumberInput value={phone} onChange={setPhone} />
         <Text style={styles.label}>Email</Text><View style={styles.readonly}><Text style={styles.readonlyText}>{profile.data?.user.email || ""}</Text></View>
         <PrimaryButton loading={save.isPending} onPress={() => save.mutate()}>Save Changes</PrimaryButton>
       </View>

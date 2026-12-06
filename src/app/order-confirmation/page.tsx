@@ -17,7 +17,10 @@ type CustomerOrder = {
   totalAmount: number;
   status: string;
   paymentMethod: string;
+  paymentStatus: string;
   createdAt: string;
+  vendor?: { shopName: string };
+  statusHistory?: Array<{ action: string; reason?: string | null; createdAt: string }>;
   deliveryAddress?: {
     line1?: string;
     zone?: string;
@@ -52,6 +55,7 @@ function OrderConfirmationContent() {
     }
 
     const controller = new AbortController();
+    let latestStatus = "PENDING";
 
     async function loadOrder() {
       try {
@@ -62,6 +66,7 @@ function OrderConfirmationContent() {
         const data = await response.json();
         if (response.ok) {
           const matchedOrder = (data.orders || []).find((item: CustomerOrder) => item.orderNumber === orderNumber) || null;
+          latestStatus = matchedOrder?.status || latestStatus;
           setOrder(matchedOrder);
         }
       } catch {
@@ -72,14 +77,20 @@ function OrderConfirmationContent() {
     }
 
     void loadOrder();
+    const timer = window.setInterval(() => {
+      if (["PENDING", "RECEIVED", "PACKED", "HANDED_TO_DELIVERY", "CANCELLATION_REVIEW", "DISPUTED"].includes(latestStatus)) void loadOrder();
+    }, 15_000);
 
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+    };
   }, [orderNumber, session?.user]);
 
   const orderSteps = useMemo(
     () => [
-      { icon: CheckCircle, label: t("pending"), completed: true },
-      { icon: Package, label: t("processing"), completed: order?.status !== "PENDING" ? true : false },
+      { icon: CheckCircle, label: "Order placed", completed: true },
+      { icon: Package, label: order?.status === "PENDING" || order?.status === "CANCELLATION_REVIEW" ? "Waiting for shop" : "Shop accepted", completed: !["PENDING", "CANCELLATION_REVIEW"].includes(order?.status || "PENDING") },
       { icon: Truck, label: t("shipped"), completed: order?.status === "HANDED_TO_DELIVERY" || order?.status === "DELIVERED" },
       { icon: Home, label: t("delivered"), completed: order?.status === "DELIVERED" },
     ],
@@ -116,9 +127,17 @@ function OrderConfirmationContent() {
             <div className="mx-auto mb-5 flex h-20 w-20 items-center justify-center rounded-full bg-[var(--green-bg)]">
               <CheckCircle className="h-10 w-10 text-success" />
             </div>
-            <h1>{t("order_confirmed")}</h1>
-            <p className="mt-2 text-[16px] text-text-secondary">{t("thank_you_purchase")}</p>
-            <p className="mt-1 text-[13px] text-text-muted">{t("confirmation_email_sent")}</p>
+            <h1>{order?.status === "CANCELLED" ? "Order Cancelled" : order?.status === "CANCELLATION_REVIEW" ? "Order Processing" : order?.status === "PENDING" || !order ? "Order Placed Successfully!" : "Order Confirmed!"}</h1>
+            <p className="mt-2 text-[16px] text-text-secondary">
+              {order?.status === "CANCELLED"
+                ? `Your order was cancelled.${order.statusHistory?.find((event) => event.action === "CANCELLATION_APPROVED" || event.action === "ADMIN_CANCELLED")?.reason ? ` Reason: ${order.statusHistory.find((event) => event.action === "CANCELLATION_APPROVED" || event.action === "ADMIN_CANCELLED")?.reason}` : ""}`
+                : order?.status === "CANCELLATION_REVIEW"
+                  ? "Your order is being reviewed. We will update you shortly."
+                  : order?.status === "PENDING" || !order
+                    ? "Your order has been submitted to the seller. We are waiting for the shop to confirm it."
+                    : "Great news! The seller accepted your order and will start preparing it."}
+            </p>
+            {order?.status === "PENDING" || order?.status === "CANCELLATION_REVIEW" ? <p className="mt-2 inline-flex items-center gap-2 text-[13px] text-text-muted"><span className="h-3 w-3 animate-spin rounded-full border-2 border-border-light border-t-fb-pink" /> Waiting for the next seller update</p> : null}
           </div>
 
           <div className="mt-4 rounded-[8px] bg-card p-6 shadow-[var(--shadow-sm)]">
@@ -140,6 +159,11 @@ function OrderConfirmationContent() {
               <div className="rounded-[8px] bg-[var(--bg-surface)] px-4 py-3 text-[13px] text-text-secondary">
                 <span className="font-semibold text-text-primary">{t("estimated_delivery")}:</span> {t("generic_estimated_delivery")}
               </div>
+            </div>
+            <div className="mt-4 grid gap-3 border-t border-border-light pt-4 text-sm sm:grid-cols-3">
+              <p><span className="text-text-muted">Shop:</span> <strong>{order?.vendor?.shopName || "Seller"}</strong></p>
+              <p><span className="text-text-muted">Status:</span> <strong>{order?.status?.replaceAll("_", " ") || "Loading"}</strong></p>
+              <p><span className="text-text-muted">Payment:</span> <strong>{order?.paymentStatus?.replaceAll("_", " ") || "Loading"}</strong></p>
             </div>
           </div>
 

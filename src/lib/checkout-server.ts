@@ -396,6 +396,14 @@ export async function createOrdersFromCheckoutPayload(input: {
           paymentMethod: context.paymentMethod,
           paymentStatus: context.paymentMethod === "COD" || context.paymentMethod === "SHOP_QR" ? "PENDING" : "PAID",
           paymentReference: paymentReferences?.[vendorId] ?? paymentReference ?? undefined,
+          statusHistory: {
+            create: {
+              actorUserId: context.customerId,
+              actorRole: "CUSTOMER",
+              action: "ORDER_PLACED",
+              toStatus: "PENDING",
+            },
+          },
           deliveryAddress: {
             ...context.address,
             email: context.address.email || context.customerEmail,

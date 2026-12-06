@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ActivityIndicator, Image, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Image, Linking, Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { api } from "@/api/client";
@@ -10,6 +10,7 @@ import { colors, radius, spacing } from "@/styles/theme";
 import { useVendorGuard } from "@/hooks/useVendorGuard";
 import { optimizedQrUrl } from "@/utils/image";
 import { StorefrontQr } from "@/components/StorefrontQr";
+import { PhoneNumberInput } from "@/components/PhoneNumberInput";
 
 type VendorSettings = {
   vendor: { id: string; shopName: string; description: string | null; category: string | null; logo: string | null; banner: string | null; whatsapp: string | null; instagram: string | null; tiktok: string | null; phone: string | null; panNumber: string | null; bankAccount: string | null; paymentQr: string | null; isApproved: boolean };
@@ -91,6 +92,19 @@ export default function VendorSettingsScreen() {
     }
   }
 
+  async function openSocial(kind: "whatsapp" | "tiktok" | "instagram", value: string) {
+    const url = kind === "whatsapp"
+      ? `https://wa.me/${value.replace(/\D/g, "")}`
+      : /^https?:\/\//i.test(value)
+        ? value
+        : `https://www.${kind}.com/${kind === "tiktok" ? "@" : ""}${value.replace(/^@/, "")}`;
+    try {
+      await Linking.openURL(url);
+    } catch {
+      showFeedback("Could not open this social profile.", "error");
+    }
+  }
+
   const shop = settings.data?.vendor;
   return <Screen refreshing={settings.isRefetching} onRefresh={() => void settings.refetch()} contentStyle={styles.screen}>
     <View style={styles.heading}><View><Text style={styles.eyebrow}>YOUR PUBLIC STOREFRONT</Text><Text accessibilityRole="header" style={styles.title}>Shop page</Text></View><Pressable accessibilityRole="button" onPress={form ? () => setForm(null) : edit} style={styles.editButton}><Ionicons name={form ? "close" : "create-outline"} size={18} color={colors.ink}/><Text style={styles.editLabel}>{form ? "Close" : "Edit shop"}</Text></Pressable></View>
@@ -100,9 +114,11 @@ export default function VendorSettingsScreen() {
       {shop.banner ? <Image alt={`${shop.shopName} storefront cover`} source={{ uri: shop.banner }} style={styles.banner}/> : <View style={[styles.banner, styles.bannerEmpty]}><Ionicons name="images-outline" size={26} color={colors.goldDark}/></View>}
       <View style={styles.shopIdentity}>{shop.logo ? <Image alt={`${shop.shopName} logo`} source={{ uri: shop.logo }} style={styles.logo}/> : <View style={[styles.logo, styles.logoEmpty]}><Ionicons name="storefront-outline" size={22} color={colors.goldDark}/></View>}<View style={styles.shopText}><Text style={styles.shopName}>{shop.shopName}</Text><Text style={styles.body}>{shop.category || "Fashion & lifestyle"}</Text></View><View style={styles.status}><Text style={styles.statusText}>{shop.isApproved ? "LIVE" : "IN REVIEW"}</Text></View></View>
       <Text style={styles.description}>{shop.description || "Add a short introduction to your shop."}</Text>
-      <View style={styles.socialRow}>{[
-        ["logo-whatsapp", "WhatsApp", shop.whatsapp], ["logo-tiktok", "TikTok", shop.tiktok], ["logo-instagram", "Instagram", shop.instagram],
-      ].filter((item) => item[2]).map(([icon, label, value]) => <View key={String(label)} style={styles.social}><Ionicons name={icon as "logo-whatsapp"} size={17} color={colors.goldDark}/><Text style={styles.socialLabel}>{label} · {value}</Text></View>)}</View>
+      <View style={styles.socialRow}>
+        {shop.whatsapp ? <Pressable accessibilityRole="link" onPress={() => void openSocial("whatsapp", shop.whatsapp!)} style={styles.social}><Ionicons name="logo-whatsapp" size={17} color="#168c54"/><Text style={styles.socialLabel}>WhatsApp · {shop.whatsapp}</Text></Pressable> : null}
+        {shop.tiktok ? <Pressable accessibilityRole="link" onPress={() => void openSocial("tiktok", shop.tiktok!)} style={styles.social}><Ionicons name="logo-tiktok" size={17} color={colors.ink}/><Text style={styles.socialLabel}>TikTok · {shop.tiktok}</Text></Pressable> : null}
+        {shop.instagram ? <Pressable accessibilityRole="link" onPress={() => void openSocial("instagram", shop.instagram!)} style={styles.social}><Ionicons name="logo-instagram" size={17} color="#c13584"/><Text style={styles.socialLabel}>Instagram · {shop.instagram}</Text></Pressable> : null}
+      </View>
       <StorefrontQr shopId={shop.id} shopName={shop.shopName} onShare={(url) => void shareStorefront(url)} />
       <Text style={styles.helper}>Edit your shop details and social links here. Updates are shared with the FitBazar storefront.</Text>
     </View> : null}
@@ -115,14 +131,24 @@ export default function VendorSettingsScreen() {
         {form[field] ? <Image alt={field === "logo" ? "Shop logo preview" : "Shop cover preview"} source={{ uri: form[field] }} style={field === "logo" ? styles.logoPreview : styles.bannerPreview}/> : <View style={[styles.bannerPreview, styles.bannerEmpty]}><Ionicons name="image-outline" size={21} color={colors.goldDark}/></View>}
         <Pressable disabled={uploading !== null} onPress={() => void upload(field)} style={styles.imageButton}><Ionicons name="cloud-upload-outline" size={15} color={colors.ink}/><Text style={styles.imageButtonText}>{uploading === field ? uploadProgress || "Uploading" : field === "logo" ? "Shop logo" : "Cover photo"}</Text></Pressable>
       </View>)}</View>
-      <Text style={styles.sectionTitle}>Customer contact</Text>
-      <Field label="WhatsApp number with country code" value={form.whatsapp} keyboardType="phone-pad" onChangeText={(whatsapp) => setForm({ ...form, whatsapp })}/>
-      <Field label="TikTok username" value={form.tiktok} onChangeText={(tiktok) => setForm({ ...form, tiktok })}/>
-      <Field label="Instagram username" value={form.instagram} onChangeText={(instagram) => setForm({ ...form, instagram })}/>
-      <Field label="Shop phone" value={form.phone} keyboardType="phone-pad" onChangeText={(phone) => setForm({ ...form, phone })}/>
+      <Text style={styles.sectionTitle}>Social connections</Text>
+      <View style={styles.integration}>
+        <View style={styles.integrationHeading}><Ionicons name="logo-whatsapp" size={20} color="#168c54"/><View style={styles.integrationCopy}><Text style={styles.integrationTitle}>WhatsApp</Text><Text style={styles.integrationHint}>Customers can contact your shop directly.</Text></View></View>
+        <PhoneNumberInput value={form.whatsapp} onChange={(whatsapp) => setForm({ ...form, whatsapp })} placeholder="98XXXXXXXX"/>
+      </View>
+      <View style={styles.integration}>
+        <View style={styles.integrationHeading}><Ionicons name="logo-tiktok" size={20} color={colors.ink}/><View style={styles.integrationCopy}><Text style={styles.integrationTitle}>TikTok</Text><Text style={styles.integrationHint}>Enter a username or full profile link.</Text></View></View>
+        <Field label="TikTok profile" value={form.tiktok} onChangeText={(tiktok) => setForm({ ...form, tiktok })}/>
+      </View>
+      <View style={styles.integration}>
+        <View style={styles.integrationHeading}><Ionicons name="logo-instagram" size={20} color="#c13584"/><View style={styles.integrationCopy}><Text style={styles.integrationTitle}>Instagram</Text><Text style={styles.integrationHint}>Enter a username or full profile link.</Text></View></View>
+        <Field label="Instagram profile" value={form.instagram} onChangeText={(instagram) => setForm({ ...form, instagram })}/>
+      </View>
+      <Text style={styles.sectionTitle}>Shop contact</Text>
+      <View style={styles.field}><Text style={styles.fieldLabel}>Shop phone</Text><PhoneNumberInput value={form.phone} onChange={(phone) => setForm({ ...form, phone })}/></View>
       <Text style={styles.sectionTitle}>Account details</Text>
       <Field label="Owner name" value={form.ownerName} onChangeText={(ownerName) => setForm({ ...form, ownerName })}/>
-      <Field label="Owner phone" value={form.ownerPhone} keyboardType="phone-pad" onChangeText={(ownerPhone) => setForm({ ...form, ownerPhone })}/>
+      <View style={styles.field}><Text style={styles.fieldLabel}>Owner phone</Text><PhoneNumberInput value={form.ownerPhone} onChange={(ownerPhone) => setForm({ ...form, ownerPhone })}/></View>
       <Field label="PAN number" value={form.panNumber} onChangeText={(panNumber) => setForm({ ...form, panNumber })}/>
       <Field label="Bank account" value={form.bankAccount} onChangeText={(bankAccount) => setForm({ ...form, bankAccount })}/>
       <View style={styles.paymentQrPanel}>
@@ -141,5 +167,5 @@ function Field({ label, value, onChangeText, multiline = false, keyboardType = "
 
 const styles = StyleSheet.create({
   screen: { paddingTop: spacing.sm }, heading: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm }, eyebrow: { color: colors.goldDark, fontSize: 10, fontWeight: "900", letterSpacing: 1 }, title: { color: colors.ink, fontSize: 26, fontWeight: "900" }, editButton: { minHeight: 40, flexDirection: "row", alignItems: "center", gap: 5, borderRadius: radius.sm, backgroundColor: colors.gold, paddingHorizontal: 11 }, editLabel: { color: colors.ink, fontSize: 12, fontWeight: "900" }, panel: { gap: spacing.md, borderWidth: 1, borderColor: colors.line, borderRadius: radius.md, backgroundColor: colors.surface, padding: spacing.md }, banner: { width: "100%", height: 130, borderRadius: radius.sm, backgroundColor: colors.mist }, bannerEmpty: { alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.line, borderStyle: "dashed" }, shopIdentity: { flexDirection: "row", alignItems: "center", gap: spacing.sm }, logo: { width: 54, height: 54, borderRadius: radius.sm, backgroundColor: colors.mist }, logoEmpty: { alignItems: "center", justifyContent: "center" }, shopText: { flex: 1, gap: 3 }, shopName: { color: colors.ink, fontSize: 17, fontWeight: "900" }, body: { color: colors.inkMuted, fontSize: 12 }, status: { borderRadius: 14, backgroundColor: "#edf7f0", paddingHorizontal: 9, paddingVertical: 5 }, statusText: { color: colors.success, fontSize: 9, fontWeight: "900" }, description: { color: colors.ink, fontSize: 13, lineHeight: 20 }, socialRow: { gap: spacing.sm }, social: { flexDirection: "row", alignItems: "center", gap: 7 }, socialLabel: { color: colors.inkMuted, fontSize: 12, fontWeight: "700" }, helper: { color: colors.inkMuted, fontSize: 11, lineHeight: 17, borderTopWidth: 1, borderTopColor: colors.line, paddingTop: spacing.sm },
-  sectionTitle: { color: colors.ink, fontSize: 14, fontWeight: "900", marginTop: spacing.sm }, field: { gap: 5 }, fieldLabel: { color: colors.inkMuted, fontSize: 11, fontWeight: "800" }, input: { minHeight: 42, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.paper, paddingHorizontal: 11, color: colors.ink, fontSize: 14 }, multiline: { minHeight: 82, paddingTop: 10 }, imagesRow: { flexDirection: "row", gap: spacing.md }, imageControl: { flex: 1, alignItems: "center", gap: 7 }, logoPreview: { width: 78, height: 78, borderRadius: radius.sm, backgroundColor: colors.mist }, bannerPreview: { width: "100%", height: 78, borderRadius: radius.sm, backgroundColor: colors.mist }, imageButton: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 8 }, imageButtonText: { color: colors.ink, fontSize: 10, fontWeight: "800" }, paymentQrPanel: { gap: spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, padding: spacing.sm }, paymentQrCopy: { gap: 4 }, paymentQrImage: { width: 160, height: 160, alignSelf: "center" }, paymentQrActions: { flexDirection: "row", alignItems: "center", gap: spacing.md }, removeQr: { color: colors.danger, fontSize: 11, fontWeight: "800" }, saveButton: { minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: radius.sm, backgroundColor: colors.ink, marginTop: spacing.sm }, saveText: { color: colors.surface, fontWeight: "900" }, disabled: { opacity: 0.55 }, link: { color: colors.goldDark, fontWeight: "900" },
+  sectionTitle: { color: colors.ink, fontSize: 14, fontWeight: "900", marginTop: spacing.sm }, integration: { gap: spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, padding: spacing.sm }, integrationHeading: { flexDirection: "row", alignItems: "center", gap: spacing.sm }, integrationCopy: { flex: 1, gap: 2 }, integrationTitle: { color: colors.ink, fontSize: 13, fontWeight: "900" }, integrationHint: { color: colors.inkMuted, fontSize: 11 }, field: { gap: 5 }, fieldLabel: { color: colors.inkMuted, fontSize: 11, fontWeight: "800" }, input: { minHeight: 42, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, backgroundColor: colors.paper, paddingHorizontal: 11, color: colors.ink, fontSize: 14 }, multiline: { minHeight: 82, paddingTop: 10 }, imagesRow: { flexDirection: "row", gap: spacing.md }, imageControl: { flex: 1, alignItems: "center", gap: 7 }, logoPreview: { width: 78, height: 78, borderRadius: radius.sm, backgroundColor: colors.mist }, bannerPreview: { width: "100%", height: 78, borderRadius: radius.sm, backgroundColor: colors.mist }, imageButton: { minHeight: 34, flexDirection: "row", alignItems: "center", gap: 5, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, paddingHorizontal: 8 }, imageButtonText: { color: colors.ink, fontSize: 10, fontWeight: "800" }, paymentQrPanel: { gap: spacing.sm, borderWidth: 1, borderColor: colors.line, borderRadius: radius.sm, padding: spacing.sm }, paymentQrCopy: { gap: 4 }, paymentQrImage: { width: 160, height: 160, alignSelf: "center" }, paymentQrActions: { flexDirection: "row", alignItems: "center", gap: spacing.md }, removeQr: { color: colors.danger, fontSize: 11, fontWeight: "800" }, saveButton: { minHeight: 46, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, borderRadius: radius.sm, backgroundColor: colors.ink, marginTop: spacing.sm }, saveText: { color: colors.surface, fontWeight: "900" }, disabled: { opacity: 0.55 }, link: { color: colors.goldDark, fontWeight: "900" },
 });

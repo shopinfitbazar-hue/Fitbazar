@@ -58,12 +58,13 @@ export async function PUT(request: Request, { params }: { params: Promise<{ id: 
 
     const existing = await prisma.product.findFirst({
       where: { id, vendorId: vendor.id },
-      select: { id: true, status: true, isActive: true },
+      select: { id: true, status: true, isActive: true, archivedAt: true },
     });
 
     if (!existing) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
+    if (existing.archivedAt) return NextResponse.json({ error: "Archived products must be restored by an admin before editing." }, { status: 409 });
 
     if (body.name !== undefined && (typeof body.name !== "string" || !body.name.trim())) {
       return NextResponse.json({ error: "Product name is required." }, { status: 400 });
@@ -172,14 +173,15 @@ export async function DELETE(_: Request, { params }: { params: Promise<{ id: str
 
     const existing = await prisma.product.findFirst({
       where: { id, vendorId: vendor.id },
-      select: { id: true, status: true, isActive: true },
+      select: { id: true, status: true, isActive: true, archivedAt: true },
     });
 
     if (!existing) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });
     }
+    if (existing.archivedAt) return NextResponse.json({ error: "This product is already archived." }, { status: 409 });
 
-    const result = await removeOrDiscontinueProduct(id);
+    const result = await removeOrDiscontinueProduct(id, auth.session.user.id, "VENDOR");
 
     if (!result) {
       return NextResponse.json({ error: "Product not found" }, { status: 404 });

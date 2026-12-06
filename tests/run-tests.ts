@@ -1,4 +1,4 @@
-import { allowsShopQr, bankReference, detectShopQrMime, isVendorPaymentQrUrl } from "../src/lib/shop-payment";
+import { allowsShopQr, bankReference, detectShopQrMime, isVendorPaymentQrUrl, normalizeShopQrPaymentReferences } from "../src/lib/shop-payment";
 import { buildSignedUploadParams, parseUploadPurpose } from "../src/lib/upload-policy";
 import assert from "node:assert/strict";
 import {
@@ -39,6 +39,7 @@ import { getVendorAccessState } from "../src/lib/vendor-access";
 import { getPreviousNepalDayRange, parseNepalDateRange } from "../src/lib/report-period";
 import { buildAdminReportPdf } from "../src/lib/report-pdf";
 import { resolveCredentialMobileApp } from "../src/lib/mobile-app-role";
+import { isAdminOrderTransitionAllowed } from "../src/lib/order-transitions";
 import { formatPriceNpr as formatSharedPriceNpr, toQueryString } from "../packages/shared-utils/src";
 
 function run(name: string, fn: () => void) {
@@ -66,6 +67,23 @@ function restoreEnv(previous: Record<string, string | undefined>) {
 
 runCartStateTests(run);
 runMobileCartStateTests(run);
+
+run("admin order transitions only move forward and cancellation is blocked after delivery", () => {
+  assert.equal(isAdminOrderTransitionAllowed("PENDING", "RECEIVED"), true);
+  assert.equal(isAdminOrderTransitionAllowed("RECEIVED", "PACKED"), true);
+  assert.equal(isAdminOrderTransitionAllowed("PACKED", "PENDING"), false);
+  assert.equal(isAdminOrderTransitionAllowed("DELIVERED", "CANCELLED"), false);
+  assert.equal(isAdminOrderTransitionAllowed("CANCELLATION_REVIEW", "CANCELLED"), false);
+});
+
+run("shop QR references are validated and scoped to each vendor order", () => {
+  assert.deepEqual(normalizeShopQrPaymentReferences({ shopA: "ABCD-1234", shopB: "EFGH5678", extra: "IGNORED" }, ["shopA", "shopB", "shopA"]), {
+    shopA: "ABCD-1234",
+    shopB: "EFGH5678",
+  });
+  assert.equal(normalizeShopQrPaymentReferences({ shopA: "ABCD" }, ["shopA", "shopB"]), null);
+  assert.equal(normalizeShopQrPaymentReferences(null, ["shopA"]), null);
+});
 
 run("catalog search corrects common customer spelling without a hardcoded alias", () => {
   const vocabulary = buildSearchVocabulary([

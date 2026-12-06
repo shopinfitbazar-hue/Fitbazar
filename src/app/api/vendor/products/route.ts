@@ -39,12 +39,14 @@ export async function GET(request: Request) {
     const { vendor } = auth;
     const { searchParams } = new URL(request.url);
     const q = (searchParams.get("q") || "").trim().slice(0, 120);
+    const archived = searchParams.get("archived") === "true";
     const { page, pageSize, skip, take } = getPagination(searchParams, {
       defaultPageSize: 25,
       maxPageSize: 100,
     });
     const where = {
       vendorId: vendor.id,
+      archivedAt: archived ? { not: null } : null,
       ...(q
         ? {
             OR: [

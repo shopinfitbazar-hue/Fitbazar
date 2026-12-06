@@ -9,6 +9,7 @@ import { requireMobileCustomer } from "@/lib/mobile-api-auth";
 import { getBearerToken, MobileAuthError } from "@/lib/mobile-auth";
 import { createPaymentFormLaunchUrl } from "@/lib/payment-form-launch";
 import { logger } from "@/lib/logger";
+import { normalizeShopQrPaymentReferences } from "@/lib/shop-payment";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export async function POST(req: Request) {
     const customerId = mobileAuth?.user.id || (webAuth && "session" in webAuth ? webAuth.session.user.id : null);
     if (!customerId) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-    const body = (await req.json()) as Partial<CheckoutPayload> & { idempotencyKey?: string };
+    const body = (await req.json()) as Partial<CheckoutPayload> & { idempotencyKey?: string; paymentReferences?: unknown };
     const paymentMethod = typeof body.paymentMethod === "string" ? body.paymentMethod.toUpperCase() : "";
     const idempotencyKey = readIdempotencyKey(req, body);
     const requestPayload = { ...body };
@@ -38,10 +39,6 @@ export async function POST(req: Request) {
     if (!isSupportedPaymentMethod(paymentMethod)) {
       return NextResponse.json({ error: "Unsupported payment method." }, { status: 400 });
     }
-    if (paymentMethod === "SHOP_QR") {
-      return NextResponse.json({ error: "Shop QR payments are completed directly in the customer app." }, { status: 400 });
-    }
-
     if (!isDeliveryMethod(body.deliveryMethod || "")) {
       return NextResponse.json({ error: "Unsupported delivery method." }, { status: 400 });
     }
@@ -64,6 +61,25 @@ export async function POST(req: Request) {
 
         if (paymentMethod === "COD") {
           const orders = await createOrdersFromCheckoutPayload({ context });
+          return {
+            payload: {
+              success: true,
+              paymentMethod,
+              mode: "completed",
+              orders,
+              redirectUrl: `/order-confirmation?order=${encodeURIComponent(orders[0]?.orderNumber || "FB-ORDER")}`,
+            } satisfies Record<string, unknown>,
+          };
+        }
+
+        if (paymentMethod === "SHOP_QR") {
+          const paymentReferences = normalizeShopQrPaymentReferences(body.paymentReferences, context.items.map((item) => item.vendorId));
+          if (!paymentReferences) {
+            const error = new Error("Add a valid bank or wallet reference for every shop before placing the order.");
+            error.name = "SHOP_QR_REFERENCE_REQUIRED";
+            throw error;
+          }
+          const orders = await createOrdersFromCheckoutPayload({ context, paymentReferences });
           return {
             payload: {
               success: true,
