@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getToken } from "next-auth/jwt";
 import { applyHeaders, isPrivateNoStorePath, privateNoStoreHeaders } from "@/lib/cache-control";
+import { acceptsMobileSession } from "@/lib/mobile-route-access";
 
 type RateLimitBucket = {
   count: number;
@@ -57,7 +58,8 @@ function secureResponse(response: NextResponse, path?: string, requestId?: strin
   response.headers.set("X-Content-Type-Options", "nosniff");
   response.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
   response.headers.set("X-Frame-Options", "SAMEORIGIN");
-  response.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(self), payment=(self)");
+  const locationPolicy = path === "/checkout" || path === "/account/addresses" ? "(self)" : "()";
+  response.headers.set("Permissions-Policy", `camera=(), microphone=(), geolocation=${locationPolicy}, payment=(self)`);
   if (requestId) response.headers.set("X-Request-Id", requestId);
   if (path && isPrivateNoStorePath(path)) applyHeaders(response.headers, privateNoStoreHeaders());
   return response;
@@ -206,6 +208,11 @@ export async function middleware(req: NextRequest) {
   }
 
   if (!isProtectedRoute(path)) {
+    return secureResponse(NextResponse.next(), path, requestId);
+  }
+
+  // These route handlers validate opaque mobile tokens, roles and resource ownership.
+  if (acceptsMobileSession(path, req.method, req.headers.get("authorization"))) {
     return secureResponse(NextResponse.next(), path, requestId);
   }
 

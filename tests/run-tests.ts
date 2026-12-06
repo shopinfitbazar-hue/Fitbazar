@@ -1,6 +1,7 @@
 import { allowsShopQr, bankReference, detectShopQrMime, isVendorPaymentQrUrl, normalizeShopQrPaymentReferences } from "../src/lib/shop-payment";
 import { buildSignedUploadParams, parseUploadPurpose } from "../src/lib/upload-policy";
 import assert from "node:assert/strict";
+import { acceptsMobileSession } from "../src/lib/mobile-route-access";
 import { createFitBazarApiClient } from "../packages/shared-api/src";
 import { normalizeTikTokUrl, vendorTikTokUrl } from "../src/lib/tiktok-url";
 import {
@@ -78,6 +79,15 @@ function restoreEnv(previous: Record<string, string | undefined>) {
 
 runCartStateTests(run);
 runMobileCartStateTests(run);
+
+run("mobile token handoff is limited to routes with their own mobile authorization", () => {
+  assert.equal(acceptsMobileSession("/api/account/vendor-access-request", "POST", "Bearer test"), true);
+  assert.equal(acceptsMobileSession("/api/vendor/orders/id/status", "PATCH", "Bearer test"), true);
+  assert.equal(acceptsMobileSession("/api/vendor/orders/id/status", "PATCH", null), false);
+  assert.equal(acceptsMobileSession("/api/admin/orders", "GET", "Bearer test"), false);
+  assert.equal(acceptsMobileSession("/api/vendor/payouts", "GET", "Bearer test"), false);
+  assert.equal(acceptsMobileSession("/api/account/vendor-access-request", "DELETE", "Bearer test"), false);
+});
 
 run("admin cannot bypass vendor acceptance or cancel after delivery", () => {
   assert.equal(isAdminOrderTransitionAllowed("PENDING", "RECEIVED"), false);
